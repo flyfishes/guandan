@@ -441,20 +441,25 @@ button.ghost {
 
 /* 我方操作栏 */
 .me-bar {
-  /* 三段布局：本机信息 | 提示条（正中央）| 操作按钮（DECISIONS I67） */
+  /* 三段布局：本机信息（居中，与对家行上下对称）| 提示条（正中央）| 操作按钮（DECISIONS I67/I69） */
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 10px;
+  justify-items: center;
 }
 .me-bar .seat-me {
   flex: 0 1 auto;
+  justify-self: center;
+  width: min(640px, 94%);
+  justify-content: center;
 }
 .controls {
   display: flex;
   align-items: center;
   gap: 10px;
   justify-content: flex-end;
+  justify-self: end;
   flex-wrap: wrap;
 }
 /* 提示条独占中列并水平居中 */
@@ -483,7 +488,8 @@ button.ghost {
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  padding: 22px 10px 8px 118px;
+  padding: 22px 10px 8px;
+  justify-content: center;
   position: relative;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.42) 100%);
   border-radius: 12px;

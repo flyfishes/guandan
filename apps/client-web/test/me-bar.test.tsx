@@ -25,9 +25,10 @@ describe("本机提示条居中（DECISIONS I67）", () => {
   it("preview 在 me-bar 三段网格的中列（左侧=座位、右侧=按钮组）", () => {
     render(<Table view={viewFromSnapshot(makeSnapshot())} actions={actions} />);
     const bar = document.querySelector(".me-bar")!;
-    // 三段网格：座位 | 提示条（独立中列）| 按钮组
+    // 三段网格：座位（居中，与对家行上下对称）| 提示条（独立中列）| 按钮组
     const cols = [...bar.children].map((el) => el.className.split(" ")[0]);
     expect(cols).toEqual(["seat", "preview", "controls"]);
+    // 三列网格由 CSS 生效（1fr auto 1fr）；jsdom 不解析样式，这里仅固化 DOM 顺序
     // 提示条在第二列（中列）
     const preview = screen.getByTestId("action-preview");
     expect(preview.previousElementSibling?.classList.contains("seat")).toBe(true);
