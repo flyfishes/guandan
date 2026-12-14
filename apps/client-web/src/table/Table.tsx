@@ -209,6 +209,7 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
           <SeatView p={seatByRel(3)} rel="left" isTurn={s.table.currentTurnSeat === seatByRel(3).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(3))} passed={s.table.passedSeats.includes(seatByRel(3).seatNo)} countdown={remaining} showCountdown={s.table.currentTurnSeat === seatByRel(3).seatNo} compact />
         </div>
         <div className="center">
+          <SeatView p={seatByRel(2)} rel="partner" isTurn={s.table.currentTurnSeat === seatByRel(2).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(2))} passed={s.table.passedSeats.includes(seatByRel(2).seatNo)} countdown={remaining} showCountdown={s.table.currentTurnSeat === seatByRel(2).seatNo} compact />
           {/* 进贡 / 还贡阶段：只对“当前需要操作的人”显示倒计时；其他人看到等待提示。
               同时展示进贡关系（谁贡给谁），解决“看不出谁供了谁”的问题（DECISIONS I47）。 */}
           {(phase === "R_TRIBUTE_WAIT" || phase === "R_RETURN_TRIBUTE_WAIT") && (
@@ -238,7 +239,6 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
             </div>
           )}
         </div>
-        <SeatView p={seatByRel(2)} rel="partner" isTurn={s.table.currentTurnSeat === seatByRel(2).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(2))} passed={s.table.passedSeats.includes(seatByRel(2).seatNo)} countdown={remaining} showCountdown={s.table.currentTurnSeat === seatByRel(2).seatNo} compact />
         <div className="side side-right">
           <SeatView p={seatByRel(1)} rel="right" isTurn={s.table.currentTurnSeat === seatByRel(1).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(1))} passed={s.table.passedSeats.includes(seatByRel(1).seatNo)} countdown={remaining} showCountdown={s.table.currentTurnSeat === seatByRel(1).seatNo} compact />
         </div>

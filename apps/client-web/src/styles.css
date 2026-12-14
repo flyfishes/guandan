@@ -349,6 +349,7 @@ button.ghost {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  justify-content: center;
   gap: 8px;
   text-align: center;
   min-height: 0;
@@ -367,6 +368,16 @@ button.ghost {
 .center .banner b {
   color: var(--gold);
 }
+/* 对家座位在中央列：横向紧凑（姓名+徽标在上、出牌在下） */
+.center .seat-partner {
+  flex-direction: column;
+  width: min(420px, 92%);
+  padding: 4px 10px;
+}
+.center .seat-partner .played {
+  min-height: 40px;
+}
+
 .center .round-info {
   font-size: 14px;
   color: var(--muted);
@@ -856,7 +867,17 @@ button.ghost {
     font-size: 13px;
     padding: 1px 8px;
   }
-  .center .round-info {
+  /* 对家座位在中央列：横向紧凑（姓名+徽标在上、出牌在下） */
+.center .seat-partner {
+  flex-direction: column;
+  width: min(420px, 92%);
+  padding: 4px 10px;
+}
+.center .seat-partner .played {
+  min-height: 40px;
+}
+
+.center .round-info {
     font-size: 12px;
   }
   .turn-hint {
