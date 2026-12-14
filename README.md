@@ -57,7 +57,7 @@ DECISIONS.md           实现决策与问题追踪（人工确认项的推荐处
 ## 测试
 
 ```bash
-pnpm test              # 全部 309 个测试
+pnpm test              # 全部 310 个测试
 pnpm typecheck         # 类型检查
 pnpm test:e2e          # 仅端到端（真实 WebSocket）
 pnpm smoke:web         # 对运行中的服务做冒烟（需先 pnpm start）
@@ -69,7 +69,7 @@ pnpm smoke:web         # 对运行中的服务做冒烟（需先 pnpm start）
 | `packages/play-center-core` | 121 | 牌型/逢人配/压制、进还贡/抗贡、接风/双下/过 A、超时托管、迁移、三档 AI、性能指标 |
 | `services/play-center-server` | 24 | 生命周期、超时、托管/取消托管状态机、Bot 延迟、幂等、追帧/补发、脱敏、录像 |
 | `services/game-center` | 65 | 鉴权、昵称同步、房间、匹配、自动开局、Host 选举、结算、HTTP/WS 网关 |
-| `apps/client-web` | 75 | `(epoch, seqNo)` 规则、相对倒计时、理牌、牌桌交互、进还贡防呆、大厅建房/加电脑/自动开局流程 |
+| `apps/client-web` | 76 | `(epoch, seqNo)` 规则、相对倒计时、理牌、牌桌交互、进还贡防呆、大厅建房/加电脑/自动开局流程 |
 | `tests/e2e` | 15 | 1 真人整场、4 真人整场、排位匹配、昵称同步、断线重连、操作拒绝、进还贡全链路（服务端与客户端视图串联） |
 
 ## 实现过程中发现并修复的参考实现问题

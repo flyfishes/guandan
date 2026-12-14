@@ -441,10 +441,11 @@ button.ghost {
 
 /* 我方操作栏 */
 .me-bar {
-  display: flex;
+  /* 三段布局：本机信息 | 提示条（正中央）| 操作按钮（DECISIONS I67） */
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 10px;
 }
 .me-bar .seat-me {
   flex: 0 1 auto;
@@ -453,9 +454,20 @@ button.ghost {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1;
   justify-content: flex-end;
   flex-wrap: wrap;
+}
+/* 提示条独占中列并水平居中 */
+.controls .preview {
+  justify-self: center;
+}
+.me-bar > .preview {
+  /* 提示条独占中列，文字正中央（DECISIONS I67） */
+  justify-self: center;
+  text-align: center;
+  color: var(--gold);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .controls .preview {
   min-width: 110px;

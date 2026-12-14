@@ -252,8 +252,8 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
       <div className="zone zone-me">
         <div className="me-bar">
           <SeatView p={me} rel="me" isTurn={isMyTurn} played={myPlayed} passed={s.table.passedSeats.includes(me.seatNo)} countdown={remaining} showCountdown={isMyTurn} />
+          <span className="preview" data-testid="action-preview">{myAction === "play" && preview ? `将出：${PATTERN_LABEL[preview.type] ?? preview.type}` : myAction === "tribute" ? "请选择一张牌进贡" : myAction === "return" ? "请选择一张牌还贡" : " "}</span>
           <div className="controls" data-testid="controls">
-            <span className="preview">{myAction === "play" && preview ? `将出：${PATTERN_LABEL[preview.type] ?? preview.type}` : myAction === "tribute" ? "请选择一张牌进贡" : myAction === "return" ? "请选择一张牌还贡" : " "}</span>
             {canPass && (
               <button className="ghost" disabled={view.pending} onClick={() => actions.pass()} title="ESC">
                 不出
