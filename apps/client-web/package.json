@@ -1,0 +1,40 @@
+{
+  "name": "@guandan/client-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "掼蛋 Web 客户端（React + Vite）：只渲染脱敏视图、发送操作请求",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@guandan/play-center-core": "workspace:*",
+    "@guandan/protocol": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "6.10.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.1.10",
+    "@vitejs/plugin-react": "6.3.1",
+    "jsdom": "26.1.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/table/view-reducer.ts",
+      "default": "./src/table/view-reducer.ts"
+    }
+  }
+}

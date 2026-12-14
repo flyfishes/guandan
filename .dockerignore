@@ -1,0 +1,8 @@
+# 离线构建（--target runtime-offline）需要宿主机的 node_modules 与 dist，因此不排除它们；
+# 联网构建的 Dockerfile 只 COPY 具体的 package.json，不会带入宿主 node_modules。
+.pnpm-store
+.docker-buildx
+.git
+**/coverage
+**/test-results
+**/playwright-report

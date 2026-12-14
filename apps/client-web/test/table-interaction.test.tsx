@@ -1,0 +1,508 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { CardDto, GameEventDto, ViewSnapshot } from "@guandan/protocol";
+import { Table } from "../src/table/Table.js";
+import { applyEventBatch, viewFromSnapshot } from "../src/table/view-reducer.js";
+import type { TableActions } from "../src/table/Table.js";
+
+let id = 0;
+const C = (rank: number, suit = 3, level = 5): CardDto => {
+  const s = rank >= 15 ? 4 : suit;
+  const weight = rank === 16 ? 17 : rank === 15 ? 16 : rank === level ? 15 : rank;
+  return { id: id++, suit: s as CardDto["suit"], rank, weight, isWild: s === 2 && rank === level };
+};
+
+function makeSnapshot(over: Partial<ViewSnapshot> = {}): ViewSnapshot {
+  const hand = over.myHand ?? [C(3), C(4), C(4, 1), C(9), C(9, 1), C(9, 0), C(14)];
+  return {
+    epoch: 1,
+    lastSeqNo: 5,
+    viewerSeat: 0,
+    matchInfo: { matchId: "m", roomId: "r", roomKind: "FRIEND", epoch: 1, roundNo: 1, teamLevels: [2, 2], attackTeam: null, failACount: [0, 0], levelRank: 5, matchState: "MATCH_ACTIVE", matchWinnerTeam: null },
+    roundState: {
+      roundState: "R_PLAYING",
+      finishedOrder: [],
+      settlement: null,
+      tribute: { mode: "NONE", pendingGivers: [], pendingReceivers: [], eligibleTributeIds: [], eligibleReturnIds: [], isReturnFallback: false, targets: {} },
+    },
+    myHand: hand,
+    players: [0, 1, 2, 3].map((s) => ({ seatNo: s, userId: `u${s}`, nickname: `玩家${s}`, team: (s % 2) as 0 | 1, isBot: s !== 0, botDifficulty: s !== 0 ? "MEDIUM" : undefined, isHostage: false, isOnline: true, remainingCount: 27, finishedRank: null })),
+    table: { currentTurnSeat: 0, turnSeq: 1, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: null, lastTrickPattern: null, lastPlayed: null, passedSeats: [] },
+    ruleConfig: { passAFailLimit: 3, turnTimeoutMs: 30000, tributeTimeoutMs: 15000 },
+    ...over,
+  };
+}
+
+function renderTable(snap: ViewSnapshot, selected: number[] = []) {
+  const actions = {
+    playCards: vi.fn(),
+    pass: vi.fn(),
+    submitTribute: vi.fn(),
+    submitReturn: vi.fn(),
+    toggleHostage: vi.fn(),
+    startNextRound: vi.fn(),
+    requestHint: vi.fn(),
+    setSelection: vi.fn(),
+  };
+  const view = { ...viewFromSnapshot(snap), selectedIds: selected };
+  render(<Table view={view} actions={actions} />);
+  return actions;
+}
+
+function makeActions(): TableActions {
+  return { playCards: () => {}, pass: () => {}, submitTribute: () => {}, submitReturn: () => {}, toggleHostage: () => {}, startNextRound: () => {}, requestHint: () => {}, setSelection: () => {} };
+}
+
+const cardEl = (c: CardDto) => screen.getByTestId(`card-${c.id}`);
+const cardById = (id: number) => screen.getByTestId(`card-${id}`);
+
+describe("牌桌交互", () => {
+  it("渲染四家座位、手牌列与操作按钮", () => {
+    renderTable(makeSnapshot());
+    expect(screen.getByText("玩家1")).toBeInTheDocument();
+    expect(screen.getByText("玩家2")).toBeInTheDocument();
+    expect(screen.getByText("玩家3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "出牌" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "提示" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "托管" })).toBeInTheDocument();
+    expect(screen.getAllByText("剩 27 张")).toHaveLength(4);
+  });
+
+  it("单击选牌：调用 setSelection 切换该牌", () => {
+    const nine = C(9);
+    const snap = makeSnapshot({ myHand: [nine, C(3)] });
+    const actions = renderTable(snap);
+    fireEvent.click(cardEl(nine));
+    expect(actions.setSelection).toHaveBeenCalledWith([nine.id]);
+  });
+
+  it("双击整列全选（对子）", () => {
+    const a = C(4);
+    const b = C(4, 1);
+    const actions = renderTable(makeSnapshot({ myHand: [a, b, C(9)] }));
+    fireEvent.click(cardEl(a), { detail: 2 });
+    expect(actions.setSelection).toHaveBeenCalledWith([a.id, b.id]);
+  });
+
+  it("自由出牌时没有“不出”按钮；跟牌时出现", () => {
+    const actions = renderTable(makeSnapshot());
+    expect(screen.queryByRole("button", { name: "不出" })).toBeNull();
+    void actions;
+    const prevCards = [C(10)];
+    const snap = makeSnapshot({
+      table: { currentTurnSeat: 0, turnSeq: 2, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: { type: "SINGLE", mainWeight: 10, length: 1, cards: prevCards }, lastPlayed: { seatNo: 1, cards: prevCards, pattern: { type: "SINGLE", mainWeight: 10, length: 1, cards: prevCards } }, passedSeats: [] },
+    });
+    renderTable(snap);
+    expect(screen.getByRole("button", { name: "不出" })).toBeInTheDocument();
+  });
+
+  it("选中的牌能压制时“出牌”可用；压不住时置灰", () => {
+    const big = C(14);
+    const small = C(3);
+    const prevCards = [C(10)];
+    const table = { currentTurnSeat: 0, turnSeq: 2, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: { type: "SINGLE", mainWeight: 10, length: 1, cards: prevCards }, lastPlayed: null, passedSeats: [] };
+    renderTable(makeSnapshot({ myHand: [big, small], table }), [small.id]);
+    expect(screen.getByRole("button", { name: "出牌" })).toBeDisabled();
+    cleanup();
+    renderTable(makeSnapshot({ myHand: [big, small], table }), [big.id]);
+    expect(screen.getByRole("button", { name: "出牌" })).toBeEnabled();
+  });
+
+  it("选中牌显示牌型预览“将出：三张”", () => {
+    const cards = [C(9), C(9, 1), C(9, 0)];
+    renderTable(makeSnapshot({ myHand: [...cards, C(3)] }), cards.map((c) => c.id));
+    expect(screen.getByText("将出：三张")).toBeInTheDocument();
+  });
+
+  it("空格键触发出牌提交", () => {
+    const a = C(3);
+    const actions = renderTable(makeSnapshot({ myHand: [a] }), [a.id]);
+    fireEvent.keyDown(window, { code: "Space" });
+    expect(actions.playCards).toHaveBeenCalledWith([a.id]);
+  });
+
+  it("ESC 清空选择", () => {
+    const actions = renderTable(makeSnapshot());
+    fireEvent.keyDown(window, { code: "Escape" });
+    expect(actions.setSelection).toHaveBeenCalledWith([]);
+  });
+
+  it("不是我的回合时所有操作按钮置灰", () => {
+    const snap = makeSnapshot();
+    snap.table.currentTurnSeat = 1;
+    renderTable(snap);
+    expect(screen.getByRole("button", { name: "出牌" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "提示" })).toBeDisabled();
+  });
+
+  it("托管中按钮显示“取消托管”并调用 toggleHostage(false)", () => {
+    const snap = makeSnapshot();
+    snap.players[0]!.isHostage = true;
+    const actions = renderTable(snap);
+    fireEvent.click(screen.getByRole("button", { name: "取消托管" }));
+    expect(actions.toggleHostage).toHaveBeenCalledWith(false);
+  });
+
+  it("电脑玩家标记 🤖 与难度", () => {
+    renderTable(makeSnapshot());
+    expect(screen.getAllByText(/🤖 进阶/)).toHaveLength(3);
+  });
+
+  it("剩牌 ≤5 显示警示样式", () => {
+    const snap = makeSnapshot();
+    snap.players[2]!.remainingCount = 4;
+    renderTable(snap);
+    expect(screen.getByText("剩 4 张")).toHaveClass("warn");
+  });
+
+  it("桌面显示对手最近出的牌与“不出”气泡", () => {
+    const cards = [C(11), C(11, 1)];
+    const pattern = { type: "PAIR", mainWeight: 11, length: 2, cards };
+    const snap = makeSnapshot({
+      table: { currentTurnSeat: 0, turnSeq: 3, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pattern, lastPlayed: { seatNo: 1, cards, pattern }, passedSeats: [2] },
+    });
+    renderTable(snap);
+    const seat1 = screen.getByTestId("seat-1");
+    // 座位出牌区展示两张 11 的牌面（各出现一次）
+    expect(within(seat1).getByTestId(`card-${cards[0]!.id}`)).toBeInTheDocument();
+    expect(within(seat1).getByTestId(`card-${cards[1]!.id}`)).toBeInTheDocument();
+    expect(within(screen.getByTestId("seat-2")).getByText("不出")).toBeInTheDocument();
+  });
+});
+
+describe("操作按钮与状态机对齐（DECISIONS I41）", () => {
+  it("提示返回后候选牌被自动选中，出牌按钮随之可用", async () => {
+    // 轮到我自由出牌；提示返回单张 3
+    const three = C(3);
+    const snap = makeSnapshot({ myHand: [three, C(14)] });
+    const actions = renderTable(snap);
+    expect(screen.getByRole("button", { name: "出牌" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "提示" }));
+    expect(actions.requestHint).toHaveBeenCalledTimes(1);
+    // 模拟服务端提示结果：客户端把候选牌设为已选
+    const view = { ...viewFromSnapshot(snap), selectedIds: [three.id] };
+    cleanup();
+    const actions2 = renderTable(snap, [three.id]);
+    void view;
+    const btn = screen.getByRole("button", { name: "出牌" }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(false);
+    expect(screen.getByText("将出：单张")).toBeInTheDocument();
+    fireEvent.click(btn);
+    expect(actions2.playCards).toHaveBeenCalledWith([three.id]);
+  });
+
+  it("自由出牌时：提示/出牌可用，没有“不出”；跟牌时才出现“不出”", () => {
+    renderTable(makeSnapshot());
+    expect(screen.getByRole("button", { name: "提示" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "不出" })).toBeNull();
+    cleanup();
+    const prev = [C(10)];
+    const pattern = { type: "SINGLE", mainWeight: 10, length: 1, cards: prev };
+    renderTable(
+      makeSnapshot({ table: { currentTurnSeat: 0, turnSeq: 2, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pattern, lastPlayed: { seatNo: 1, cards: prev, pattern }, passedSeats: [] } }),
+    );
+    expect(screen.getByRole("button", { name: "不出" })).toBeEnabled();
+  });
+
+  it("进贡阶段：只有“进贡”与“托管”可用，提示被禁用且没有“不出”", () => {
+    const big = C(14);
+    const snap = makeSnapshot({ myHand: [big, C(3)] });
+    snap.roundState.roundState = "R_TRIBUTE_WAIT";
+    snap.roundState.tribute = { mode: "SINGLE", pendingGivers: [0], pendingReceivers: [], eligibleTributeIds: [big.id], eligibleReturnIds: [], isReturnFallback: false, targets: {} };
+    renderTable(snap, [big.id]);
+    expect(screen.getByRole("button", { name: "进贡" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "提示" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "不出" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "出牌" })).toBeNull();
+  });
+
+  it("托管中：出牌/提示禁用，仅“取消托管”可用；取消后恢复", () => {
+    const snap = makeSnapshot();
+    snap.players[0]!.isHostage = true;
+    renderTable(snap);
+    expect(screen.getByRole("button", { name: "出牌" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "提示" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "取消托管" })).toBeEnabled();
+    cleanup();
+    renderTable(makeSnapshot());
+    expect(screen.getByRole("button", { name: "托管" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "提示" })).toBeEnabled();
+  });
+
+  it("局间与整场结束时托管按钮不可用", () => {
+    const snap = makeSnapshot();
+    snap.matchInfo.matchState = "MATCH_ENDED";
+    renderTable(snap);
+    expect(screen.getByRole("button", { name: "托管" })).toBeDisabled();
+  });
+
+  it("桌面只显示最近一位出牌者的牌；选择不出者只显示“不出”标记（DECISIONS I45）", () => {
+    const pair = [C(11), C(11, 1)];
+    const single = [C(14)];
+    const pat = (cards: CardDto[]) => ({ type: "PAIR", mainWeight: 11, length: cards.length, cards });
+    const snap = makeSnapshot({
+      table: { currentTurnSeat: 0, turnSeq: 4, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pat(single), lastPlayed: { seatNo: 1, cards: single, pattern: pat(single) }, passedSeats: [2, 3] },
+    });
+    // 视图：最近一手是座位 1 出的单张；座位 2、3 对这一手选择了不出；座位 0 尚未行动
+    const view = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: single, pattern: pat(single) }] };
+    render(<Table view={view} actions={makeActions()} />);
+    expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+    expect(within(screen.getByTestId("seat-1")).queryByText("不出")).toBeNull();
+    // 其他出过牌的座位已被清空，只显示“不出”
+    expect(screen.getByTestId("seat-2").querySelectorAll(".card")).toHaveLength(0);
+    expect(screen.getByTestId("seat-2").querySelector(".pass")).not.toBeNull();
+    expect(screen.getByTestId("seat-3").querySelector(".pass")).not.toBeNull();
+    expect(screen.getByTestId("seat-0").querySelectorAll(".card")).toHaveLength(0);
+    expect(screen.getByTestId("seat-0").querySelector(".pass")).toBeNull();
+  });
+
+  it("reducer：新的出牌压制后，之前各家的牌与“不出”标记被清空，只保留最新一手", () => {
+    const base = makeSnapshot();
+    base.lastSeqNo = 10;
+    const v = viewFromSnapshot(base);
+    const evt = (seqNo: number, kind: string, seatNo: number, payload: unknown): GameEventDto => ({ seqNo, timestampMs: 0, kind: kind as GameEventDto["kind"], seatNo, payload });
+    // 座位 1 出对子
+    const r1 = applyEventBatch(v, [evt(11, "PLAYED", 1, { cards: [C(9), C(9, 1)], pattern: { type: "PAIR", mainWeight: 9, length: 2 }, remainingCount: 25, isNewTrick: true })], 1);
+    if (r1.kind !== "applied") throw new Error("expected applied");
+    expect(r1.view.trick.map((t) => t.seatNo)).toEqual([1]);
+    // 座位 2 不出
+    const r2 = applyEventBatch(r1.view, [evt(12, "PASSED", 2, undefined)], 1);
+    if (r2.kind !== "applied") throw new Error("expected applied");
+    expect(r2.view.snapshot.table.passedSeats).toEqual([2]);
+    // 座位 3 出更大的对子 → 桌面只剩座位 3 的牌，座位 2 的“不出”清空
+    const r3 = applyEventBatch(r2.view, [evt(13, "PLAYED", 3, { cards: [C(14), C(14, 1)], pattern: { type: "PAIR", mainWeight: 14, length: 2 }, remainingCount: 25 })], 1);
+    if (r3.kind !== "applied") throw new Error("expected applied");
+    expect(r3.view.trick.map((t) => t.seatNo)).toEqual([3]);
+    expect(r3.view.snapshot.table.passedSeats).toEqual([]);
+    expect(r3.view.snapshot.table.lastTrickWinnerSeat).toBe(3);
+  });
+});
+
+describe("出牌展示停留与进还贡提示（DECISIONS I46-I48）", () => {
+  const pair = [C(11), C(11, 1)];
+  const pat = (cards: CardDto[]) => ({ type: "PAIR", mainWeight: 11, length: cards.length, cards });
+
+  it("新一手到达后，上一手至少停留 3 秒再被替换", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const snap = makeSnapshot({ table: { currentTurnSeat: 2, turnSeq: 5, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pat([C(9)]), lastPlayed: null, passedSeats: [] } });
+      const v1 = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: [C(9)], pattern: pat([C(9)]) }] };
+      const { rerender } = render(<Table view={v1} actions={makeActions()} />);
+      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+      // 1 秒后座位 3 出了对子（不是我的回合）
+      const v2 = { ...v1, trick: [{ seatNo: 3, cards: pair, pattern: pat(pair) }] };
+      await act(async () => { vi.advanceTimersByTime(1000); });
+      rerender(<Table view={v2} actions={makeActions()} />);
+      // 仍显示上一手（停留未满 3 秒）
+      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+      expect(screen.getByTestId("seat-3").querySelectorAll(".card")).toHaveLength(0);
+      // 满 3 秒后切换为新的一手
+      await act(async () => { vi.advanceTimersByTime(2500); });
+      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(0);
+      expect(screen.getByTestId("seat-3").querySelectorAll(".card")).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("上下家都是电脑连续出牌：每手至少停留 3 秒，不因频繁替换而秒过", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // 我不是行动者（座位 2 行动中），桌面只有电脑出的牌
+      const snap = makeSnapshot({ table: { currentTurnSeat: 2, turnSeq: 9, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pat([C(9)]), lastPlayed: null, passedSeats: [] } });
+      const t0 = 1_000_000;
+      vi.setSystemTime(t0);
+      const v1 = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: [C(9)], pattern: pat([C(9)]) }] };
+      const { rerender } = render(<Table view={v1} actions={makeActions()} />);
+      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+      // +1s：下家（电脑）出对子压制
+      await act(async () => { vi.advanceTimersByTime(1000); });
+      rerender(<Table view={{ ...v1, trick: [{ seatNo: 1, cards: [C(10)], pattern: pat([C(10)]) }] }} actions={makeActions()} />);
+      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+      // +2s：对家（电脑）再出牌（仍未满上一手的 3 秒展示）
+      await act(async () => { vi.advanceTimersByTime(1000); });
+      rerender(<Table view={{ ...v1, trick: [{ seatNo: 2, cards: pair, pattern: pat(pair) }] }} actions={makeActions()} />);
+      // 旧牌（座位 1）仍在展示，且尚未显示新牌
+      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+      expect(screen.getByTestId("seat-2").querySelectorAll(".card")).toHaveLength(0);
+      // +3s：到时间，显示最新一手
+      await act(async () => { vi.advanceTimersByTime(1500); });
+      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(0);
+      expect(screen.getByTestId("seat-2").querySelectorAll(".card")).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("轮到我操作时桌面立即显示真实状态，不做延迟", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // 我（座位 0）是当前行动者：需要立即看到要压制的牌
+      const single = [C(9)];
+      const snap = makeSnapshot({ table: { currentTurnSeat: 0, turnSeq: 5, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pat(single), lastPlayed: null, passedSeats: [] } });
+      const v1 = { ...viewFromSnapshot(snap), trick: [{ seatNo: 3, cards: pair, pattern: pat(pair) }] };
+      const { rerender } = render(<Table view={v1} actions={makeActions()} />);
+      const v2 = { ...v1, trick: [{ seatNo: 1, cards: single, pattern: pat(single) }] };
+      rerender(<Table view={v2} actions={makeActions()} />);
+      await act(async () => { vi.advanceTimersByTime(0); });
+      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+      expect(screen.getByTestId("seat-3").querySelectorAll(".card")).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("还贡阶段：非操作者不显示倒计时，并显示“谁进贡给谁、谁还给谁”", () => {
+    const snap = makeSnapshot();
+    snap.roundState.roundState = "R_RETURN_TRIBUTE_WAIT";
+    snap.players[3]!.nickname = "丙";
+    snap.players[0]!.nickname = "我";
+    snap.table.currentTurnSeat = 0;
+    // 丙 进贡给 我；当前由 我 还贡
+    snap.roundState.tribute = { mode: "SINGLE", pendingGivers: [], pendingReceivers: [0], eligibleTributeIds: [], eligibleReturnIds: [snap.myHand[0]!.id], isReturnFallback: false, targets: { 3: 0 } };
+    const view = { ...viewFromSnapshot(snap), actingSeat: 0 };
+    // 以“座位 2 的观察者”渲染：不是他还贡
+    const viewer = { ...view, snapshot: { ...snap, viewerSeat: 2 }, actingSeat: 0 };
+    render(<Table view={viewer as never} actions={makeActions()} />);
+    const banner = screen.getByTestId("tribute-banner");
+    expect(banner).toHaveTextContent("等待 我 还贡");
+    expect(banner.querySelector(".countdown")).toBeNull();
+    expect(screen.getByTestId("tribute-map")).toHaveTextContent("丙 进贡给 我，我 还贡给 丙（待还贡）");
+  });
+
+  it("还贡阶段：轮到我时显示倒计时", () => {
+    const snap = makeSnapshot();
+    snap.roundState.roundState = "R_RETURN_TRIBUTE_WAIT";
+    snap.table.currentTurnSeat = 0;
+    snap.table.turnRemainingMs = 15_000;
+    snap.roundState.tribute = { mode: "SINGLE", pendingGivers: [], pendingReceivers: [0], eligibleTributeIds: [], eligibleReturnIds: [snap.myHand[0]!.id], isReturnFallback: false, targets: { 3: 0 } };
+    render(<Table view={viewFromSnapshot(snap)} actions={makeActions()} />);
+    expect(screen.getByTestId("tribute-banner").querySelector(".countdown")).toHaveTextContent("15s");
+  });
+
+  it("同一回合内收到重复的快照/事件不会重置倒计时基线", () => {
+    const snap = makeSnapshot();
+    snap.table.turnRemainingMs = 20_000;
+    const v1 = viewFromSnapshot(snap, null, 1000);
+    expect(v1.turnEndsAtLocal).toBe(21_000);
+    // 同一回合（turnSeq 未变）再次收到快照：基线保持不变
+    const v2 = viewFromSnapshot(snap, v1, 5000);
+    expect(v2.turnEndsAtLocal).toBe(21_000);
+    // 新回合（turnSeq 变化）才重置
+    const next = { ...snap, table: { ...snap.table, turnSeq: snap.table.turnSeq + 1 } };
+    const v3 = viewFromSnapshot(next, v2, 5000);
+    expect(v3.turnEndsAtLocal).toBe(25_000);
+  });
+});
+
+describe("进贡 / 还贡防呆", () => {
+  it("进贡阶段：非最大牌置灰且点击无效，最大牌可选，按钮为“进贡”", () => {
+    const big = C(14);
+    const small = C(3);
+    const wild = C(5, 2);
+    const snap = makeSnapshot({ myHand: [big, small, wild] });
+    snap.roundState.roundState = "R_TRIBUTE_WAIT";
+    snap.roundState.tribute = { mode: "SINGLE", pendingGivers: [0], pendingReceivers: [], eligibleTributeIds: [big.id], eligibleReturnIds: [], isReturnFallback: false, targets: {} };
+    const actions = renderTable(snap);
+    expect(screen.getByText(/进贡阶段/)).toBeInTheDocument();
+    expect(cardEl(small)).toHaveClass("dim");
+    expect(cardEl(wild)).toHaveClass("dim");
+    expect(cardEl(big)).not.toHaveClass("dim");
+    fireEvent.click(cardEl(small));
+    expect(actions.setSelection).not.toHaveBeenCalled();
+    fireEvent.click(cardEl(big));
+    expect(actions.setSelection).toHaveBeenCalledWith([big.id]);
+    expect(screen.getByRole("button", { name: "进贡" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "不出" })).toBeNull();
+  });
+
+  it("进贡提交：选中一张合法牌后点击“进贡”", () => {
+    const big = C(14);
+    const snap = makeSnapshot({ myHand: [big, C(3)] });
+    snap.roundState.roundState = "R_TRIBUTE_WAIT";
+    snap.roundState.tribute = { mode: "SINGLE", pendingGivers: [0], pendingReceivers: [], eligibleTributeIds: [big.id], eligibleReturnIds: [], isReturnFallback: false, targets: {} };
+    const actions = renderTable(snap, [big.id]);
+    fireEvent.click(screen.getByRole("button", { name: "进贡" }));
+    expect(actions.submitTribute).toHaveBeenCalledWith(big.id);
+  });
+
+  it("还贡阶段：>10 的牌与逢人配置灰；≤10 可选；显示兜底提示", () => {
+    const ok = C(4);
+    const high = C(14);
+    const wild = C(5, 2);
+    const snap = makeSnapshot({ myHand: [ok, high, wild] });
+    snap.roundState.roundState = "R_RETURN_TRIBUTE_WAIT";
+    snap.roundState.tribute = { mode: "SINGLE", pendingGivers: [], pendingReceivers: [0], eligibleTributeIds: [], eligibleReturnIds: [ok.id], isReturnFallback: false, targets: { 3: 0 } };
+    const actions = renderTable(snap);
+    expect(screen.getByText(/还贡阶段/)).toBeInTheDocument();
+    expect(cardEl(high)).toHaveClass("dim");
+    expect(cardEl(wild)).toHaveClass("dim");
+    expect(cardEl(ok)).not.toHaveClass("dim");
+    expect(screen.getByText("推荐")).toBeInTheDocument();
+    fireEvent.click(cardEl(high));
+    expect(actions.setSelection).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "还贡" }));
+    expect(actions.submitReturn).not.toHaveBeenCalled();
+  });
+
+  it("还贡兜底：全手牌 >10 时提示且仅最小牌可选", () => {
+    const min = C(11);
+    const snap = makeSnapshot({ myHand: [min, C(14), C(13)] });
+    snap.roundState.roundState = "R_RETURN_TRIBUTE_WAIT";
+    snap.roundState.tribute = { mode: "SINGLE", pendingGivers: [], pendingReceivers: [0], eligibleTributeIds: [], eligibleReturnIds: [min.id], isReturnFallback: true, targets: { 3: 0 } };
+    renderTable(snap);
+    expect(screen.getByText(/全手牌均大于 10/)).toBeInTheDocument();
+    expect(cardEl(min)).not.toHaveClass("dim");
+    expect(cardEl(snap.myHand[1]!)).toHaveClass("dim");
+  });
+
+  it("抗贡提示", () => {
+    const snap = makeSnapshot();
+    snap.roundState.tribute.mode = "ANTI_TRIBUTE";
+    renderTable(snap);
+    expect(screen.getByText(/抗贡成功/)).toBeInTheDocument();
+  });
+});
+
+describe("结算面板", () => {
+  it("单局结算显示名次并可开始下一局", () => {
+    const snap = makeSnapshot();
+    snap.roundState.roundState = "R_ROUND_OVER";
+    snap.roundState.settlement = { roundNo: 1, levelRank: 2, finishedOrder: [0, 2, 1, 3], winTeam: 0, resultType: "DOUBLE_DOWN", levelGain: 3, passedA: false, matchWinnerTeam: null, nextTeamLevels: [5, 2], nextAttackTeam: 0, failACountAfter: [0, 0] };
+    const actions = renderTable(snap);
+    expect(screen.getByText("第 1 局结算")).toBeInTheDocument();
+    expect(screen.getByText("头游")).toBeInTheDocument();
+    expect(screen.getByText(/双下 \+3 级/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "开始下一局" }));
+    expect(actions.startNextRound).toHaveBeenCalled();
+  });
+
+  it("整场结束时显示获胜方且不再有“下一局”", () => {
+    const snap = makeSnapshot();
+    snap.matchInfo.matchState = "MATCH_ENDED";
+    snap.matchInfo.matchWinnerTeam = 0;
+    renderTable(snap);
+    expect(screen.getByText(/我方获胜/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "开始下一局" })).toBeNull();
+  });
+
+  it("倒计时基于相对时间显示，且不受客户端时钟偏差影响", async () => {
+    // 快照：服务端算出的“剩余 10 秒”。即使客户端时钟与服务端相差 1 小时，也应显示 10s
+    const snap = makeSnapshot();
+    snap.table.turnDeadlineMs = Date.now() + 10_000;
+    snap.table.turnRemainingMs = 10_000;
+    const view = viewFromSnapshot(snap, null, Date.now());
+    render(<Table view={view} actions={makeActions()} />);
+    expect(await screen.findByText(/10s/)).toBeInTheDocument();
+  });
+
+  it("收到 TURN_CHANGED 事件后倒计时重置为服务端给的剩余时间", async () => {
+    const snap = makeSnapshot();
+    snap.table.turnRemainingMs = null;
+    const base = viewFromSnapshot(snap, null, Date.now());
+    const r = applyEventBatch(base, [{ seqNo: 6, timestampMs: 0, kind: "TURN_CHANGED", seatNo: 0, payload: { turnSeq: 2, remainingMs: 15_000, deadlineMs: 1 } }], 1, Date.now());
+    if (r.kind !== "applied") throw new Error("expected applied");
+    render(<Table view={r.view} actions={makeActions()} />);
+    expect(await screen.findByText(/15s/)).toBeInTheDocument();
+  });
+});

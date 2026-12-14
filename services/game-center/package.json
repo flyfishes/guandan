@@ -1,0 +1,40 @@
+{
+  "name": "@guandan/game-center",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Game Center：账号、房间、匹配、Host 分配、结算落库（Server Host 模式）",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "dev": "tsx watch src/main.ts"
+  },
+  "dependencies": {
+    "@guandan/play-center-core": "workspace:*",
+    "@guandan/play-center-server": "workspace:*",
+    "@guandan/protocol": "workspace:*",
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/ws": "8.18.2",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

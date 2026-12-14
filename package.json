@@ -1,0 +1,28 @@
+{
+  "name": "guandan-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "跨平台掼蛋网络游戏平台（Phase 1：Play Center SERVER 模式 + Web 客户端）",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter ./packages/* --filter ./services/* run build",
+    "build:web": "pnpm --filter @guandan/client-web run build",
+    "test": "pnpm -r run test",
+    "test:coverage": "pnpm -r run test:coverage",
+    "test:e2e": "pnpm --filter @guandan/e2e-tests run test",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "pnpm -r run lint",
+    "dev": "pnpm --filter @guandan/game-center run dev",
+    "dev:web": "pnpm --filter @guandan/client-web run dev",
+    "start": "pnpm --filter @guandan/game-center run start",
+    "smoke:web": "tsx scripts/smoke-web-client.ts",
+    "start:static": "PORT=3000 STATIC_DIR=apps/client-web/dist node services/game-center/dist/main.js"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "tsx": "4.23.16"
+  }
+}

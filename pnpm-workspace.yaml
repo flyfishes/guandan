@@ -1,0 +1,7 @@
+packages:
+  - "packages/*"
+  - "services/*"
+  - "apps/*"
+  - "tests/*"
+minimumReleaseAgeExclude:
+  - tsx@4.23.16

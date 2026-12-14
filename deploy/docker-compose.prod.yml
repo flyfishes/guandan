@@ -1,0 +1,37 @@
+# 单机 / 中小规模生产部署编排（Phase 1）
+# 用法：docker compose -f deploy/docker-compose.prod.yml up -d --build
+services:
+  guandan:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: guandan-platform:0.1.0
+    container_name: guandan
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      # 对外可达地址：通过反向代理暴露时改为 wss://你的域名/ws/play
+      PLAY_ENDPOINT: ${PLAY_ENDPOINT:-ws://localhost:3000/ws/play}
+      PUBLIC_PROTO: ${PUBLIC_PROTO:-ws}
+      PUBLIC_HOST: ${PUBLIC_HOST:-localhost:3000}
+      BOT_DELAY_MIN: ${BOT_DELAY_MIN:-800}
+      BOT_DELAY_MAX: ${BOT_DELAY_MAX:-2200}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "2.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"

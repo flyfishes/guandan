@@ -1,0 +1,26 @@
+{
+  "name": "@guandan/e2e-tests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "跨模块端到端联调：多 WebSocket 客户端对全栈服务（Game Center + Play Center）",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@guandan/game-center": "workspace:*",
+    "@guandan/play-center-core": "workspace:*",
+    "@guandan/protocol": "workspace:*",
+    "@guandan/play-center-server": "workspace:*",
+    "ws": "8.23.2",
+    "@guandan/client-web": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/ws": "8.18.2",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

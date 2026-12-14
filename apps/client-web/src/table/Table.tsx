@@ -1,0 +1,417 @@
+/**
+ * 牌桌：只渲染脱敏视图（TableView）并发送操作请求。不做规则裁决。
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CardDto, PlayerPublicInfo, ViewSnapshot } from "@guandan/protocol";
+import { canBeatPattern } from "@guandan/play-center-core";
+import { PlayingCard } from "./PlayingCard.js";
+import type { TableView, TrickPlay } from "./view-reducer.js";
+import { flattenColumns, previewPattern, smartRangeSelect, sortHandDefault, toggleColumn, toggleSelected, toCoreCard, PATTERN_LABEL, cardLabel } from "./hand-utils.js";
+
+export interface TableActions {
+  playCards: (ids: number[]) => void;
+  pass: () => void;
+  submitTribute: (cardId: number) => void;
+  submitReturn: (cardId: number) => void;
+  toggleHostage: (enable: boolean) => void;
+  startNextRound: () => void;
+  requestHint: () => void;
+  setSelection: (ids: number[]) => void;
+}
+
+const SEAT_NAME = ["我", "下家", "对家", "上家"];
+
+function seatClass(seatNo: number, viewer: number): string {
+  const rel = (seatNo - viewer + 4) % 4;
+  return rel === 0 ? "me" : rel === 1 ? "right" : rel === 2 ? "partner" : "left";
+}
+
+export function Table({ view, actions, hintIds }: { view: TableView; actions: TableActions; hintIds?: number[] }) {
+  const s = view.snapshot;
+  const me = s.players[s.viewerSeat]!;
+  const phase = s.roundState.roundState;
+  const active = s.matchInfo.matchState === "MATCH_ACTIVE";
+  const isMyTurn = active && s.table.currentTurnSeat === s.viewerSeat && !me.isHostage;
+  const isTributeMe = phase === "R_TRIBUTE_WAIT" && s.roundState.tribute.eligibleTributeIds.length > 0;
+  const isReturnMe = phase === "R_RETURN_TRIBUTE_WAIT" && s.roundState.tribute.eligibleReturnIds.length > 0;
+  const mustFollow = s.table.lastTrickWinnerSeat !== null && s.table.lastTrickWinnerSeat !== s.viewerSeat;
+
+  /**
+   * 当前玩家可执行的动作（与 Host 状态机各阶段一一对应，见 DECISIONS.md I41）：
+   *  - "play"  ：行牌阶段、轮到我，可出牌；mustFollow 时还可“不出”
+   *  - "tribute"：进贡阶段、我是贡方
+   *  - "return" ：还贡阶段、我是受贡方
+   *  - "none"  ：非我回合 / 已托管 / 局间 / 已结束
+   */
+  const myAction: "play" | "tribute" | "return" | "none" = !isMyTurn ? "none" : isTributeMe ? "tribute" : isReturnMe ? "return" : phase === "R_PLAYING" ? "play" : "none";
+
+  const selectedCards = useMemo(() => s.myHand.filter((c) => view.selectedIds.includes(c.id)), [s.myHand, view.selectedIds]);
+  const preview = previewPattern(selectedCards, s.matchInfo.levelRank);
+
+  // 能否出牌（仅做展示，最终以 Host 为准）
+  const canPlay = useMemo(() => {
+    if (!preview) return false;
+    const prev = s.table.lastTrickWinnerSeat === null || s.table.lastTrickWinnerSeat === s.viewerSeat ? null : s.table.lastTrickPattern;
+    if (!prev) return true;
+    return canBeatPattern(
+      { type: preview.type as never, mainWeight: preview.mainWeight, length: preview.length, cards: preview.cards.map(toCoreCard) },
+      { type: prev.type as never, mainWeight: prev.mainWeight, length: prev.length, cards: prev.cards.map(toCoreCard) },
+    );
+  }, [preview, s.table.lastTrickWinnerSeat, s.table.lastTrickPattern, s.viewerSeat]);
+
+  // ---------- 理牌 ----------
+  const [sortMode, setSortMode] = useState<"default" | "flush" | "bomb">("default");
+  const columns = useMemo(() => sortHandDefault(s.myHand, s.matchInfo.levelRank), [s.myHand, s.matchInfo.levelRank, sortMode]);
+  // 进还贡阶段的可选/置灰
+  const eligibleTribute = new Set(s.roundState.tribute.eligibleTributeIds);
+  const eligibleReturn = new Set(s.roundState.tribute.eligibleReturnIds);
+  const locked = (c: CardDto): boolean => {
+    if (isTributeMe) return !eligibleTribute.has(c.id);
+    if (isReturnMe) return !eligibleReturn.has(c.id);
+    return false;
+  };
+
+  // ---------- 选牌手势 ----------
+  const dragFrom = useRef<number | null>(null);
+  const onColumnClick = (idx: number, col: CardDto[], cardId?: number) => {
+    if (dragFrom.current !== null && dragFrom.current !== idx) {
+      actions.setSelection(smartRangeSelect(view.selectedIds, columns, dragFrom.current, idx, s.matchInfo.levelRank));
+      dragFrom.current = null;
+      return;
+    }
+    if (cardId !== undefined) actions.setSelection(toggleSelected(view.selectedIds, cardId));
+    else actions.setSelection(toggleColumn(view.selectedIds, col));
+  };
+
+  // ---------- 倒计时 ----------
+  const [remaining, setRemaining] = useState<number>(0);
+  useEffect(() => {
+    const tick = (): void => {
+      // 相对倒计时：基于本机收到回合事件的时刻推算，不依赖客户端与服务端时钟一致
+      const d = view.turnEndsAtLocal;
+      setRemaining(d === null ? 0 : Math.max(0, Math.ceil((d - Date.now()) / 1000)));
+    };
+    tick();
+    const t = setInterval(tick, 500);
+    return () => clearInterval(t);
+  }, [view.turnEndsAtLocal, s.table.turnSeq]);
+
+  /** 提交当前选择。按状态机阶段分派：进贡 / 还贡 / 出牌 */
+  const submit = (): void => {
+    if (view.pending) return;
+    if (myAction === "tribute") {
+      if (selectedCards.length === 1 && eligibleTribute.has(selectedCards[0]!.id)) actions.submitTribute(selectedCards[0]!.id);
+      return;
+    }
+    if (myAction === "return") {
+      if (selectedCards.length === 1 && eligibleReturn.has(selectedCards[0]!.id)) actions.submitReturn(selectedCards[0]!.id);
+      return;
+    }
+    if (myAction === "play" && selectedCards.length > 0 && canPlay) actions.playCards(view.selectedIds);
+  };
+
+  // 各按钮可用性（只依赖 myAction，保证与状态机一致）
+  const oneSelected = selectedCards.length === 1 ? selectedCards[0]! : null;
+  const canSubmit =
+    myAction === "tribute"
+      ? oneSelected !== null && eligibleTribute.has(oneSelected.id)
+      : myAction === "return"
+        ? oneSelected !== null && eligibleReturn.has(oneSelected.id)
+        : myAction === "play" && canPlay && selectedCards.length > 0;
+  const canPass = myAction === "play" && mustFollow;
+  const canHint = myAction === "play";
+  const submitLabel = myAction === "tribute" ? "进贡" : myAction === "return" ? "还贡" : "出牌";
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.code === "Space") {
+      e.preventDefault();
+      submit();
+    } else if (e.code === "Escape") {
+      actions.setSelection([]);
+    }
+  };
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const seats = [0, 1, 2, 3];
+  const myName = SEAT_NAME[0]!;
+  void myName;
+
+  // 相对座位：0=我(下) 1=下家(右) 2=对家(上) 3=上家(左)
+  const relOf = (seatNo: number): number => (seatNo - s.viewerSeat + 4) % 4;
+  const seatByRel = (rel: number): PlayerPublicInfo => s.players[(s.viewerSeat + rel) % 4]!;
+  // 桌面出牌的“展示停留”：新的一手到达后，上一手至少停留 MIN_PLAY_VISIBLE_MS 再被替换，
+  // 避免电脑连续快速出牌时牌面一闪而过（DECISIONS I48）。只影响显示节奏，不影响对局逻辑。
+  // 轮到我操作时必须立即显示真实桌面（避免依据过期的牌面做决策）；其余时候才应用“至少停留 3 秒”的节奏
+  const shownTrick = useDelayedTrick(view.trick, view.snapshot.matchInfo.matchState, myAction === "play");
+  const playedOf = (p: PlayerPublicInfo): CardDto[] | null => shownTrick.find((t) => t.seatNo === p.seatNo)?.cards ?? null;
+  const myPlayed = playedOf(me);
+
+  return (
+    <div className="table" onContextMenu={(e) => e.preventDefault()}>
+      {/* ---------- 上：对家（队友） ---------- */}
+      <div className="zone zone-top">
+        <SeatView p={seatByRel(2)} rel="partner" isTurn={s.table.currentTurnSeat === seatByRel(2).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(2))} passed={s.table.passedSeats.includes(seatByRel(2).seatNo)} />
+      </div>
+
+      {/* ---------- 中：左（上家）| 桌面 | 右（下家） ---------- */}
+      <div className="zone zone-middle">
+        <div className="side side-left">
+          <SeatView p={seatByRel(3)} rel="left" isTurn={s.table.currentTurnSeat === seatByRel(3).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(3))} passed={s.table.passedSeats.includes(seatByRel(3).seatNo)} />
+        </div>
+        <div className="center">
+          {/* 进贡 / 还贡阶段：只对“当前需要操作的人”显示倒计时；其他人看到等待提示。
+              同时展示进贡关系（谁贡给谁），解决“看不出谁供了谁”的问题（DECISIONS I47）。 */}
+          {(phase === "R_TRIBUTE_WAIT" || phase === "R_RETURN_TRIBUTE_WAIT") && (
+            <TributeBanner s={s} myAction={myAction} remaining={remaining} actingNickname={s.players[view.actingSeat ?? s.table.currentTurnSeat]?.nickname ?? ""} />
+          )}
+          {phase === "R_PLAYING" && s.roundState.tribute.mode === "ANTI_TRIBUTE" && <div className="banner jiefeng">抗贡成功！头游先出</div>}
+          {phase === "R_PLAYING" && (
+            <div className="round-info">
+              第 <b>{s.matchInfo.roundNo}</b> 局 · 打 <b className="level">{s.matchInfo.levelRank >= 14 ? "A" : s.matchInfo.levelRank}</b>
+            </div>
+          )}
+          {/* 本圈各家出牌显示在各自区域；此处仅显示本轮归属提示 */}
+          {s.table.lastTrickWinnerSeat !== null && s.table.lastTrickWinnerSeat !== s.viewerSeat && view.trick.length > 0 && (
+            <div className="round-info" style={{ opacity: 0.75 }}>
+              当前最大：{s.players[s.table.lastTrickWinnerSeat]!.nickname} · {PATTERN_LABEL[s.table.lastTrickPattern?.type ?? ""] ?? ""}
+            </div>
+          )}
+          {phase === "R_ROUND_OVER" && s.roundState.settlement && <SettlementPanel s={s} onStartNext={() => actions.startNextRound()} />}
+          {s.matchInfo.matchState === "MATCH_ENDED" && (
+            <div className="banner">
+              🎉 <b>{s.matchInfo.matchWinnerTeam === me.team ? "我方获胜" : "对方获胜"}</b> · 成功过 A
+            </div>
+          )}
+          {isMyTurn && !me.isHostage && phase === "R_PLAYING" && !isTributeMe && !isReturnMe && (
+            <div className="turn-hint">
+              <span className="countdown">{remaining}s</span> {mustFollow ? "请跟牌或不出" : "轮到你出牌"}
+            </div>
+          )}
+        </div>
+        <div className="side side-right">
+          <SeatView p={seatByRel(1)} rel="right" isTurn={s.table.currentTurnSeat === seatByRel(1).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(1))} passed={s.table.passedSeats.includes(seatByRel(1).seatNo)} />
+        </div>
+      </div>
+
+      {/* ---------- 下：整个宽度为我方区域（操作栏 + 纵列手牌） ---------- */}
+      <div className="zone zone-me">
+        <div className="me-bar">
+          <SeatView p={me} rel="me" isTurn={isMyTurn} played={myPlayed} passed={s.table.passedSeats.includes(me.seatNo)} />
+          <div className="controls" data-testid="controls">
+            <span className="preview">{myAction === "play" && preview ? `将出：${PATTERN_LABEL[preview.type] ?? preview.type}` : myAction === "tribute" ? "请选择一张牌进贡" : myAction === "return" ? "请选择一张牌还贡" : " "}</span>
+            {canPass && (
+              <button className="ghost" disabled={view.pending} onClick={() => actions.pass()} title="ESC">
+                不出
+              </button>
+            )}
+            <button className="ghost" disabled={view.pending || !canHint} onClick={() => actions.requestHint()} title="提示并选中可出的牌（再次点击切换下一组）">
+              提示
+            </button>
+            <button className="primary" disabled={view.pending || !canSubmit} onClick={submit} title="空格">
+              {submitLabel}
+            </button>
+            <button className={me.isHostage ? "danger" : "ghost"} disabled={!active || me.isBot || view.pending} onClick={() => actions.toggleHostage(!me.isHostage)} data-testid="hostage-btn">
+              {me.isHostage ? "取消托管" : "托管"}
+            </button>
+          </div>
+        </div>
+
+        <div className="hand" onMouseLeave={() => (dragFrom.current = null)}>
+          <div className="tools">
+            <button className="ghost" onClick={() => setSortMode("default")} title="默认理牌：炸弹与同花顺置左">
+              默认理牌
+            </button>
+            <button className="ghost" onClick={() => setSortMode("flush")} title="同花顺优先">
+              同花顺优先
+            </button>
+            <button className="ghost" onClick={() => setSortMode("bomb")} title="炸弹优先">
+              炸弹优先
+            </button>
+            <button className="ghost" onClick={() => actions.setSelection([])} title="取消选牌（ESC）">
+              清空选择
+            </button>
+          </div>
+          {columns.map((col, idx) => (
+            <div key={`${col.label ?? "c"}-${idx}`} className="column" onMouseDown={() => (dragFrom.current = idx)}>
+              {col.label && <span className="label">{col.label}</span>}
+              {col.cards.map((c) => {
+                const sel = view.selectedIds.includes(c.id);
+                const lock = locked(c);
+                const isHint = hintIds?.includes(c.id) ?? false;
+                return (
+                  <PlayingCard
+                    key={c.id}
+                    card={c}
+                    className={`${sel ? "selected" : ""} ${lock ? "dim" : ""} ${isHint ? "highlight" : ""}`}
+                    onClick={(e) => {
+                      if (lock) return;
+                      if (e.detail >= 2) onColumnClick(idx, col.cards);
+                      else onColumnClick(idx, col.cards, c.id);
+                    }}
+                    title={cardLabel(c)}
+                  >
+                    {isReturnMe && eligibleReturn.has(c.id) && c.id === s.roundState.tribute.eligibleReturnIds[0] && <span className="rec">推荐</span>}
+                  </PlayingCard>
+                );
+              })}
+            </div>
+          ))}
+          {s.myHand.length === 0 && <div style={{ alignSelf: "center", color: "var(--muted)" }}>手牌已出完</div>}
+          <span className="hand-count">{flattenColumns(columns).length} 张</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SeatView({ p, rel, isTurn, played, passed }: { p: PlayerPublicInfo; rel: string; isTurn: boolean; played: CardDto[] | null; passed: boolean }) {
+  const few = p.remainingCount <= 5 && p.remainingCount > 0;
+  const rank = p.finishedRank ? `${["头游", "二游", "三游", "末游"][p.finishedRank - 1]}` : null;
+  return (
+    <div className={`seat seat-${rel}`} data-seat={p.seatNo} data-testid={`seat-${p.seatNo}`}>
+      <div className="name">
+        <span className="nick" data-testid={`seat-nick-${p.seatNo}`}>{p.nickname}</span>
+        {p.isBot && (
+          <span className="pill" title="电脑玩家">
+            🤖 {p.botDifficulty === "EASY" ? "初级" : p.botDifficulty === "MASTER" ? "大师" : "进阶"}
+          </span>
+        )}
+        {p.isHostage && <span className="pill">托管中</span>}
+        {!p.isOnline && !p.isBot && <span className="pill">离线</span>}
+        {rank && <span className="pill">{rank}</span>}
+      </div>
+      <div className="meta">
+        <span className={`pill ${few ? "warn" : ""}`}>剩 {p.remainingCount} 张</span>
+        <span className={`pill team team-${p.team}`}>{p.team === 0 ? "蓝方" : "红方"}</span>
+        {isTurn && <span className="pill turn">出牌中</span>}
+      </div>
+      <div className="played">
+        {played ? played.map((c) => <PlayingCard key={c.id} card={c} small />) : passed ? <span className="pass">不出</span> : null}
+      </div>
+    </div>
+  );
+}
+
+function SettlementPanel({ s, onStartNext }: { s: ViewSnapshot; onStartNext: () => void }) {
+  const st = s.roundState.settlement!;
+  const names = (seat: number) => s.players[seat]!.nickname;
+  const resultText = st.resultType === "DOUBLE_DOWN" ? "双下 +3 级" : st.resultType === "SINGLE_DOWN" ? "单下 +2 级" : "+1 级";
+  return (
+    <div className="panel" style={{ width: "min(480px, 90%)" }}>
+      <h2>第 {st.roundNo} 局结算</h2>
+      <div className="rank-list">
+        {st.finishedOrder.map((seat, i) => (
+          <div key={seat}>
+            <div>{["头游", "二游", "三游", "末游"][i]}</div>
+            <b>{names(seat)}</b>
+          </div>
+        ))}
+      </div>
+      <div>
+        {st.winTeam === s.players[s.viewerSeat]!.team ? "我方" : "对方"}获胜 · {resultText}
+        {st.levelRank === 14 && st.winTeam === (st.nextAttackTeam) && <span style={{ color: "var(--gold)" }}> · {st.passedA ? "成功过 A！" : "打 A 未过"}</span>}
+      </div>
+      <div style={{ color: "var(--muted)" }}>
+        级别：我方 {st.nextTeamLevels[s.players[s.viewerSeat]!.team]!} / 敌方 {st.nextTeamLevels[1 - s.players[s.viewerSeat]!.team]!}
+      </div>
+      {s.matchInfo.matchState !== "MATCH_ENDED" && (
+        <button className="primary" onClick={onStartNext}>
+          开始下一局
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** 进贡/还贡阶段提示条：显示进贡关系 + 仅当前操作者的倒计时 */
+function TributeBanner({ s, myAction, remaining, actingNickname }: { s: ViewSnapshot; myAction: "play" | "tribute" | "return" | "none"; remaining: number; actingNickname: string }) {
+  const t = s.roundState.tribute;
+  const nameOf = (seatNo: number): string => s.players[seatNo]?.nickname ?? `座位${seatNo + 1}`;
+  const tribute = phaseIs(s, "R_TRIBUTE_WAIT");
+  // 进贡关系：targets 为 { 进贡者座位: 受贡者座位 }
+  const pairs = Object.entries(t.targets)
+    .map(([from, to]) => [Number(from), Number(to)] as [number, number])
+    .filter(([from, to]) => Number.isInteger(from) && Number.isInteger(to));
+  const mine = myAction === "tribute" || myAction === "return";
+  return (
+    <div className="banner tribute-banner" data-testid="tribute-banner">
+      <div className="tribute-title">
+        【{tribute ? "进贡" : "还贡"}阶段】
+        {mine ? (
+          <b>{myAction === "tribute" ? (t.isReturnFallback ? "" : "请选择一张最大的牌进贡（红桃级牌不可进贡）") : t.isReturnFallback ? "全手牌均大于 10，须还最小的牌" : "请选择一张 10 及以下的牌还贡"}</b>
+        ) : (
+          <span>
+            等待 <b>{actingNickname}</b> {tribute ? "进贡" : "还贡"}…
+          </span>
+        )}
+      </div>
+      {pairs.length > 0 && (
+        <div className="tribute-map" data-testid="tribute-map">
+          {pairs.map(([giver, receiver]) => (
+            <span key={`${giver}-${receiver}`} className="tribute-pair">
+              {tribute ? (
+                <>
+                  {nameOf(giver)} 进贡给 {nameOf(receiver)}
+                  {t.pendingGivers.includes(giver) ? "（待进贡）" : ""}
+                </>
+              ) : (
+                <>
+                  {nameOf(giver)} 进贡给 {nameOf(receiver)}，{nameOf(receiver)} 还贡给 {nameOf(giver)}
+                  {t.pendingReceivers.includes(receiver) ? "（待还贡）" : ""}
+                </>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+      {mine && (
+        <span className="countdown">
+          {remaining}s
+        </span>
+      )}
+    </div>
+  );
+}
+
+function phaseIs(s: ViewSnapshot, phase: string): boolean {
+  return s.roundState.roundState === phase;
+}
+
+const MIN_PLAY_VISIBLE_MS = 3000;
+
+/**
+ * 让“最近一手出牌”至少在桌面上停留 MIN_PLAY_VISIBLE_MS。
+ * 当新一手到达而旧牌展示时间不足时，延迟到满 3 秒再切换；对局结束/进入新一局时立即清空。
+ */
+function useDelayedTrick(trick: TrickPlay[], matchState: string, urgent: boolean): TrickPlay[] {
+  const [shown, setShown] = useState<TrickPlay[]>(trick);
+  const shownAt = useRef<number>(Date.now());
+  const latest = useRef(trick);
+  latest.current = trick;
+  useEffect(() => {
+    // 对局结束、桌面被清空，或轮到我操作（urgent）：立即同步，不做延迟
+    if (matchState !== "MATCH_ACTIVE" || trick.length === 0 || urgent) {
+      setShown(trick);
+      shownAt.current = Date.now();
+      return;
+    }
+    const currentKey = shown.map((t) => `${t.seatNo}:${t.cards.map((c) => c.id).join(",")}`).join("|");
+    const nextKey = trick.map((t) => `${t.seatNo}:${t.cards.map((c) => c.id).join(",")}`).join("|");
+    if (currentKey === nextKey) return;
+    const elapsed = Date.now() - shownAt.current;
+    if (elapsed >= MIN_PLAY_VISIBLE_MS) {
+      setShown(trick);
+      shownAt.current = Date.now();
+      return;
+    }
+    const timer = setTimeout(() => {
+      setShown(latest.current);
+      shownAt.current = Date.now();
+    }, MIN_PLAY_VISIBLE_MS - elapsed);
+    return () => clearTimeout(timer);
+  }, [trick, matchState, urgent]);
+  return shown;
+}
