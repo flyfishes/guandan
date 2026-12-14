@@ -184,7 +184,7 @@ describe("牌桌交互", () => {
     const seat1 = screen.getByTestId("seat-1");
     expect(within(seat1).getByTestId(`card-${pairA[0]!.id}`)).toBeInTheDocument();
     expect(within(screen.getByTestId("seat-3")).getByTestId(`card-${pairB[0]!.id}`)).toBeInTheDocument();
-    expect(within(screen.getByTestId("seat-2")).getByText("不出")).toBeInTheDocument();
+    expect(within(screen.getByTestId("seat-2")).getByText("不要")).toBeInTheDocument();
   });
 });
 
@@ -272,6 +272,30 @@ describe("操作按钮与状态机对齐（DECISIONS I41）", () => {
     expect(screen.getByTestId("seat-3").querySelector(".pass")).not.toBeNull();
     expect(screen.getByTestId("seat-0").querySelectorAll(".card")).toHaveLength(0);
     expect(screen.getByTestId("seat-0").querySelector(".pass")).toBeNull();
+  });
+
+  it("reducer：玩家不要后，隐藏他本圈此前出的牌（区域只显示不要）（DECISIONS I68）", () => {
+    const base = makeSnapshot();
+    base.lastSeqNo = 10;
+    const v = viewFromSnapshot(base);
+    const evt = (seqNo: number, kind: string, seatNo: number, payload: unknown): GameEventDto => ({ seqNo, timestampMs: 0, kind: kind as GameEventDto["kind"], seatNo, payload });
+    const pairA = [C(9), C(9, 1)];
+    const pairB = [C(10), C(10, 1)];
+    const pairC = [C(12), C(12, 1)];
+    // 座位 1 自由出 → 座位 3 出更大对子 → 座位 1 不要（他此前的 pairA 从桌面隐藏）
+    const r1 = applyEventBatch(v, [evt(11, "PLAYED", 1, { cards: pairA, pattern: { type: "PAIR", mainWeight: 9, length: 2 }, remainingCount: 25, isNewTrick: true })], 1);
+    if (r1.kind !== "applied") throw new Error("expected applied");
+    const r2 = applyEventBatch(r1.view, [evt(12, "PLAYED", 3, { cards: pairB, pattern: { type: "PAIR", mainWeight: 10, length: 2 }, remainingCount: 25 })], 1);
+    if (r2.kind !== "applied") throw new Error("expected applied");
+    expect(r2.view.trick.map((t) => t.seatNo)).toEqual([1, 3]);
+    const r3 = applyEventBatch(r2.view, [evt(13, "PLAYED", 2, { cards: pairC, pattern: { type: "PAIR", mainWeight: 12, length: 2 }, remainingCount: 25 })], 1);
+    if (r3.kind !== "applied") throw new Error("expected applied");
+    expect(r3.view.trick.map((t) => t.seatNo)).toEqual([1, 3, 2]);
+    const r4 = applyEventBatch(r3.view, [evt(14, "PASSED", 1, undefined)], 1);
+    if (r4.kind !== "applied") throw new Error("expected applied");
+    // 座位 1 不要：其出牌隐藏，剩余 3、2 的牌保留；“不出”名单包含 1
+    expect(r4.view.trick.map((t) => t.seatNo)).toEqual([3, 2]);
+    expect(r4.view.snapshot.table.passedSeats).toEqual([1]);
   });
 
   it("reducer：本圈各家出牌累积展示；新一轮（自由出）清空并只留新的一手", () => {

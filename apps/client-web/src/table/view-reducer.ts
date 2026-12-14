@@ -186,8 +186,11 @@ function applyOne(view: TableView, ev: GameEventDto, receivedAt: number): TableV
       break;
     }
     case "PASSED":
-      // 只记录“针对当前这一手”的不出；桌面出现新的出牌时由 PLAYED 分支清空
-      if (seat !== undefined && !s.table.passedSeats.includes(seat)) s.table.passedSeats.push(seat);
+      // 该玩家不要：记入不出名单，并隐藏他本圈此前出的牌（区域只显示“不要”，DECISIONS I68）
+      if (seat !== undefined) {
+        if (!s.table.passedSeats.includes(seat)) s.table.passedSeats.push(seat);
+        trick = trick.filter((t) => t.seatNo !== seat);
+      }
       break;
     case "TURN_CHANGED": {
       const t = s.table;

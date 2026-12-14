@@ -404,7 +404,7 @@ function SeatView({
         {isTurn && <span className="pill turn">出牌中</span>}
       </div>
       <div className="played">
-        {played ? played.map((c) => <PlayingCard key={c.id} card={c} small />) : passed ? <span className="pass">不出</span> : null}
+        {played ? played.map((c) => <PlayingCard key={c.id} card={c} small />) : passed ? <span className="pass">不要</span> : null}
       </div>
     </div>
   );
