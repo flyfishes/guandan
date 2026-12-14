@@ -201,36 +201,37 @@ button.ghost {
 .table {
   flex: 1;
   min-height: 0;
-  /* 上（对家）+ 左右（上/下家）合计 50%，我方区域 50%（DECISIONS I64） */
+  /* 五行布局（DECISIONS I66）：状态栏在最外层；
+     第 2 行 对家（独立）| 第 3 行 左右玩家+中央出牌区 | 第 4 行 本机信息 | 第 5 行 本机手牌 */
   display: grid;
-  grid-template-rows: minmax(0, 0.5fr) minmax(0, 0.5fr);
-  grid-template-areas:
-    "top"
-    "me";
-  gap: 6px;
-  padding: 6px 10px 6px;
+  grid-template-rows:
+    minmax(44px, auto)                        /* 对家 */
+    minmax(90px, 1fr)                          /* 左右 + 出牌区（弹性主体）*/
+    minmax(40px, auto)                         /* 本机信息条 */
+    minmax(120px, 1.2fr);                      /* 本机手牌 */
+  gap: 4px;
+  padding: 4px 10px 6px;
 }
 .zone {
   min-height: 0;
 }
-.zone-top {
-  grid-area: top;
-  /* 上 + 左右两翼共占 50%：对家在顶部中央，左右两翼挂同层（绝对高度吃满） */
+.zone-partner {
+  display: flex;
+  justify-content: center;
+}
+.zone-middle {
   display: grid;
-  grid-template-columns: minmax(110px, 1fr) minmax(120px, 2fr) minmax(110px, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  align-items: stretch;
+  grid-template-columns: minmax(120px, 1fr) minmax(140px, 2.2fr) minmax(120px, 1fr);
   gap: 8px;
   min-height: 0;
 }
-.zone-top .side {
+.zone-middle .side {
   display: flex;
   align-items: stretch;
   min-height: 0;
 }
 
 .zone-me {
-  grid-area: me;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -369,13 +370,16 @@ button.ghost {
   color: var(--gold);
 }
 /* 对家座位在中央列：横向紧凑（姓名+徽标在上、出牌在下） */
-.center .seat-partner {
-  flex-direction: column;
-  width: min(420px, 92%);
-  padding: 4px 10px;
+.zone-partner .seat-partner {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  width: min(640px, 94%);
+  padding: 4px 12px;
 }
-.center .seat-partner .played {
-  min-height: 40px;
+.zone-partner .seat-partner .played {
+  min-height: 44px;
+  margin-left: auto;
 }
 
 .center .round-info {
@@ -815,8 +819,17 @@ button.ghost {
     overflow: hidden;
   }
   .table {
-    gap: 4px;
-    padding: 4px 8px 4px;
+    grid-template-rows:
+      minmax(36px, auto)
+      minmax(64px, 1fr)
+      minmax(34px, auto)
+      minmax(92px, 1.1fr);
+    gap: 3px;
+    padding: 3px 8px 4px;
+  }
+  .zone-middle .played,
+  .seat .played {
+    min-height: 32px;
   }
   .topbar {
     padding: 4px 10px;
@@ -868,13 +881,16 @@ button.ghost {
     padding: 1px 8px;
   }
   /* 对家座位在中央列：横向紧凑（姓名+徽标在上、出牌在下） */
-.center .seat-partner {
-  flex-direction: column;
-  width: min(420px, 92%);
-  padding: 4px 10px;
+.zone-partner .seat-partner {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  width: min(640px, 94%);
+  padding: 4px 12px;
 }
-.center .seat-partner .played {
-  min-height: 40px;
+.zone-partner .seat-partner .played {
+  min-height: 44px;
+  margin-left: auto;
 }
 
 .center .round-info {

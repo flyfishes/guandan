@@ -23,21 +23,26 @@ function makeSnapshot(over: Partial<ViewSnapshot> = {}): ViewSnapshot {
 }
 
 describe("牌桌布局（DECISIONS I64）", () => {
-  it("zone-top 内只有三个座位：左（上家）· 中（对家）· 右（下家），对家在中央列", () => {
+  it("五行布局：对家独占一行；左右玩家夹中央出牌区；本机在最下（DECISIONS I66）", () => {
     const snap = makeSnapshot({});
     const actions = {
       playCards: () => {}, pass: () => {}, submitTribute: () => {}, submitReturn: () => {}, toggleHostage: () => {}, startNextRound: () => {}, requestHint: () => {}, setSelection: () => {},
     };
     render(<Table view={viewFromSnapshot(snap)} actions={actions} />);
-    const zoneTop = document.querySelector(".zone-top")!;
-    // 上区应包含座位 3（左）、2（对家）、1（右），不含我（0）
-    const seatsInTop = [...zoneTop.querySelectorAll(".seat")].map((el) => el.getAttribute("data-seat"));
-    expect(seatsInTop).toEqual(["3", "2", "1"]);
-    // 对家的 DOM 位于中央列内
-    const partner = screen.getByTestId("seat-2");
-    expect(partner.closest(".center")).not.toBeNull();
-    // 左右两翼在 side 容器内
+    // ① 对家独立一行（zone-partner），行内只有他一个人
+    const partnerZone = document.querySelector(".zone-partner")!;
+    const partnerSeats = [...partnerZone.querySelectorAll(".seat")].map((el) => el.getAttribute("data-seat"));
+    expect(partnerSeats).toEqual(["2"]);
+    // ② 第三行：左（3）· 出牌区 · 右（1）
+    const middleZone = document.querySelector(".zone-middle")!;
+    const middleSeats = [...middleZone.querySelectorAll(".seat")].map((el) => el.getAttribute("data-seat"));
+    expect(middleSeats).toEqual(["3", "1"]);
     expect(screen.getByTestId("seat-3").closest(".side-left")).not.toBeNull();
     expect(screen.getByTestId("seat-1").closest(".side-right")).not.toBeNull();
+    // ③ 本机在 zone-me
+    expect(screen.getByTestId("seat-0").closest(".zone-me")).not.toBeNull();
+    // ④ 网格行序：DOM 顺序 = partner → middle → me
+    const zones = [...document.querySelector(".table")!.children].map((el) => [...el.classList].find((c) => c.startsWith("zone-")));
+    expect(zones).toEqual(["zone-partner", "zone-middle", "zone-me"]);
   });
 });
