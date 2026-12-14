@@ -6,7 +6,7 @@ import type { CardDto, PlayerPublicInfo, ViewSnapshot } from "@guandan/protocol"
 import { canBeatPattern } from "@guandan/play-center-core";
 import { PlayingCard } from "./PlayingCard.js";
 import type { TableView, TrickPlay } from "./view-reducer.js";
-import { flattenColumns, previewPattern, smartRangeSelect, sortHandDefault, toggleColumn, toggleSelected, toCoreCard, PATTERN_LABEL, cardLabel } from "./hand-utils.js";
+import { flattenColumns, previewPattern, smartRangeSelect, sortHandDefault, toggleColumn, toggleSelected, toCoreCard, PATTERN_LABEL, cardLabel, type CardGroup, createGroup, dissolveGroup, dissolveAll, buildGroupedColumns, pruneGroups, groupFullySelected } from "./hand-utils.js";
 
 export interface TableActions {
   playCards: (ids: number[]) => void;
@@ -61,7 +61,59 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
 
   // ---------- 理牌 ----------
   const [sortMode, setSortMode] = useState<"default" | "flush" | "bomb">("default");
-  const columns = useMemo(() => sortHandDefault(s.myHand, s.matchInfo.levelRank), [s.myHand, s.matchInfo.levelRank, sortMode]);
+  // 手动组牌：人工选牌 → 组牌 → 作为整体选中；恢复 = 打散。仅本地 UI 状态，出完的牌自动清理
+  const [groups, setGroups] = useState<CardGroup[]>([]);
+  const nextGroupId = useRef(1);
+  const baseColumns = useMemo(() => sortHandDefault(s.myHand, s.matchInfo.levelRank), [s.myHand, s.matchInfo.levelRank, sortMode]);
+  const columns = useMemo(
+    () => (groups.length === 0 ? baseColumns : buildGroupedColumns(s.myHand, s.matchInfo.levelRank, groups, baseColumns)),
+    [baseColumns, groups, s.myHand, s.matchInfo.levelRank],
+  );
+  // 手牌变化（出牌/进还贡）后清理失效组合
+  useEffect(() => {
+    setGroups((prev) => pruneGroups(prev, s.myHand));
+  }, [s.myHand]);
+  // 新一局清空组合（roundNo 变化）
+  const roundNo = s.matchInfo.roundNo;
+  const prevRound = useRef(roundNo);
+  useEffect(() => {
+    if (prevRound.current !== roundNo) {
+      prevRound.current = roundNo;
+      setGroups([]);
+      setNextGroupIdOne();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roundNo]);
+  const setNextGroupIdOne = (): void => {
+    nextGroupId.current = 1;
+  };
+
+  /** 组牌：把当前选中的牌收编为一个组合 */
+  const makeGroup = (): void => {
+    const ids = view.selectedIds;
+    if (ids.length < 2) return;
+    const result = createGroup(groups, ids, nextGroupId.current);
+    if (!result) return;
+    setGroups(result.groups);
+    nextGroupId.current += 1;
+    actions.setSelection(result.group.cardIds); // 组牌完成：整组选中
+  };
+
+  /** 恢复（打散）：把一个组合的牌还原为普通牌 */
+  const breakGroup = (groupId: number): void => {
+    setGroups(dissolveGroup(groups, groupId));
+  };
+
+  /** 点击组合列：整组选中/取消（整体出牌的入口） */
+  const toggleGroupSelection = (groupId: number): void => {
+    const g = groups.find((x) => x.id === groupId);
+    if (!g) return;
+    if (groupFullySelected(groups, groupId, view.selectedIds)) {
+      actions.setSelection(view.selectedIds.filter((id) => !g.cardIds.includes(id)));
+    } else {
+      actions.setSelection([...new Set([...view.selectedIds, ...g.cardIds])]);
+    }
+  };
   // 进还贡阶段的可选/置灰
   const eligibleTribute = new Set(s.roundState.tribute.eligibleTributeIds);
   const eligibleReturn = new Set(s.roundState.tribute.eligibleReturnIds);
@@ -233,10 +285,40 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
             <button className="ghost" onClick={() => actions.setSelection([])} title="取消选牌（ESC）">
               清空选择
             </button>
+            <button
+              className="ghost"
+              data-testid="make-group"
+              disabled={view.selectedIds.length < 2}
+              onClick={makeGroup}
+              title="把选中的牌组成一组（出牌时整体选中）"
+            >
+              组牌
+            </button>
+            {groups.length > 0 && (
+              <button className="ghost" data-testid="ungroup-all" onClick={() => setGroups(dissolveAll(groups))} title="把所有组合恢复为普通牌">
+                全部恢复
+              </button>
+            )}
           </div>
-          {columns.map((col, idx) => (
-            <div key={`${col.label ?? "c"}-${idx}`} className="column" onMouseDown={() => (dragFrom.current = idx)}>
+          {columns.map((col, idx) => {
+            const groupOfCol = groups.find((g) => g.cardIds.length === col.cards.length && g.cardIds.every((id) => col.cards.some((c) => c.id === id)));
+            const isGroupCol = !!groupOfCol && (col.label?.startsWith("组合") || !!groupOfCol);
+            return (
+            <div key={`${col.label ?? "c"}-${idx}`} className={`column ${isGroupCol ? "grouped" : ""}`} onMouseDown={() => (dragFrom.current = null)}>
               {col.label && <span className="label">{col.label}</span>}
+              {groupOfCol && (
+                <button
+                  className="ghost group-toggle"
+                  data-testid={`ungroup-${groupOfCol.id}`}
+                  title="恢复：把该组合打散"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    breakGroup(groupOfCol.id);
+                  }}
+                >
+                  恢复
+                </button>
+              )}
               {col.cards.map((c) => {
                 const sel = view.selectedIds.includes(c.id);
                 const lock = locked(c);
@@ -248,6 +330,11 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
                     className={`${sel ? "selected" : ""} ${lock ? "dim" : ""} ${isHint ? "highlight" : ""}`}
                     onClick={(e) => {
                       if (lock) return;
+                      if (isGroupCol && groupOfCol) {
+                        // 组合列：点击任何一张牌 = 整组选中/取消（整体出牌入口）
+                        toggleGroupSelection(groupOfCol.id);
+                        return;
+                      }
                       if (e.detail >= 2) onColumnClick(idx, col.cards);
                       else onColumnClick(idx, col.cards, c.id);
                     }}
@@ -258,7 +345,8 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
                 );
               })}
             </div>
-          ))}
+          );
+        })}
           {s.myHand.length === 0 && <div style={{ alignSelf: "center", color: "var(--muted)" }}>手牌已出完</div>}
           <span className="hand-count">{flattenColumns(columns).length} 张</span>
         </div>

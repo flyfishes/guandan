@@ -57,6 +57,7 @@ const cardEl = (c: CardDto) => screen.getByTestId(`card-${c.id}`);
 const cardById = (id: number) => screen.getByTestId(`card-${id}`);
 
 describe("牌桌交互", () => {
+
   it("渲染四家座位、手牌列与操作按钮", () => {
     renderTable(makeSnapshot());
     expect(screen.getByText("玩家1")).toBeInTheDocument();
@@ -329,6 +330,127 @@ describe("出牌展示停留与进还贡提示（DECISIONS I46-I48）", () => {
       await act(async () => { vi.advanceTimersByTime(1500); });
       expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(0);
       expect(screen.getByTestId("seat-2").querySelectorAll(".card")).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("组牌：选 2+ 张 → 组牌 → 组合成列且整组选中；点击组内牌整体切换；恢复打散", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const snap = makeSnapshot({});
+      const v0 = viewFromSnapshot(snap);
+      // 受控选择：模拟 view-reducer 的 selectedIds 回流
+      let selected: number[] = [];
+      let rerenderFn: (ui: React.ReactElement) => void = () => {};
+      const actions = {
+        ...makeActions(),
+        setSelection: (ids: number[]): void => {
+          selected = ids;
+          rerenderFn(<Table view={{ ...v0, selectedIds: ids }} actions={actions} />);
+        },
+      };
+      const { rerender } = render(<Table view={v0} actions={actions} />);
+      rerenderFn = rerender;
+      const handIds = snap.myHand.map((c) => c.id);
+      const clickCard = (i: number): void => {
+        fireEvent.click(screen.getByTestId(`card-${handIds[i]}`));
+      };
+      const selCount = (): number => handIds.filter((id) => screen.getByTestId(`card-${id}`).className.includes("selected")).length;
+      clickCard(0); clickCard(1);
+      fireEvent.click(screen.getByTestId("make-group"));
+      expect(screen.getByTestId("ungroup-1")).toBeInTheDocument();
+      expect(screen.getByTestId("ungroup-1").closest(".column")!.classList.contains("grouped")).toBe(true);
+      expect(selCount()).toBe(2);
+      // 点击组内一张牌 → 整组取消
+      fireEvent.click(screen.getByTestId(`card-${handIds[0]}`));
+      expect(selCount()).toBe(0);
+      // 再点 → 整组恢复选中
+      fireEvent.click(screen.getByTestId(`card-${handIds[0]}`));
+      expect(selCount()).toBe(2);
+      // 恢复：打散后组合列消失
+      fireEvent.click(screen.getByTestId("ungroup-1"));
+      expect(screen.queryByTestId("ungroup-1")).toBeNull();
+      void rerender;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("出牌后组合自动清理；新的一局组合清空", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const snap = makeSnapshot({});
+      const v0 = viewFromSnapshot(snap);
+      let selected: number[] = [];
+      let rerenderFn: (ui: React.ReactElement) => void = () => {};
+      const actions = {
+        ...makeActions(),
+        setSelection: (ids: number[]): void => {
+          selected = ids;
+          rerenderFn(<Table view={{ ...v0, selectedIds: ids }} actions={actions} />);
+        },
+      };
+      const { rerender } = render(<Table view={v0} actions={actions} />);
+      rerenderFn = rerender;
+      const handIds = snap.myHand.map((c) => c.id);
+      const clickCard = (i: number): void => {
+        fireEvent.click(screen.getByTestId(`card-${handIds[i]}`));
+      };
+      // 组 3 张牌
+      clickCard(0); clickCard(1); clickCard(2);
+      fireEvent.click(screen.getByTestId("make-group"));
+      expect(screen.getByTestId("ungroup-1")).toBeInTheDocument();
+      // 出掉 1 张（剩 2 张 → 组合保留）
+      rerender(<Table view={{ ...v0, snapshot: { ...v0.snapshot, myHand: v0.snapshot.myHand.slice(1) } }} actions={actions} />);
+      expect(screen.getByTestId("ungroup-1")).toBeInTheDocument();
+      // 再出掉 1 张（剩 1 张 → 组合删除）
+      rerender(<Table view={{ ...v0, snapshot: { ...v0.snapshot, myHand: v0.snapshot.myHand.slice(2) } }} actions={actions} />);
+      expect(screen.queryByTestId("ungroup-1")).toBeNull();
+      // 新一局（roundNo 变化）后全部清空
+      rerender(<Table view={{ ...v0, snapshot: { ...v0.snapshot, matchInfo: { ...v0.snapshot.matchInfo, roundNo: 2 } } }} actions={actions} />);
+      const ids2 = snap.myHand.map((c) => c.id);
+      fireEvent.click(screen.getByTestId(`card-${ids2[0]}`));
+      fireEvent.click(screen.getByTestId(`card-${ids2[1]}`));
+      fireEvent.click(screen.getByTestId(`card-${ids2[2]}`));
+      fireEvent.click(screen.getByTestId("make-group"));
+      expect(screen.getByTestId("ungroup-1")).toBeInTheDocument(); // 新局从 1 重新编号
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("全部恢复：一次打散所有组合", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const snap = makeSnapshot({});
+      const v0 = viewFromSnapshot(snap);
+      let selected: number[] = [];
+      let rerenderFn: (ui: React.ReactElement) => void = () => {};
+      const actions = {
+        ...makeActions(),
+        setSelection: (ids: number[]): void => {
+          selected = ids;
+          rerenderFn(<Table view={{ ...v0, selectedIds: ids }} actions={actions} />);
+        },
+      };
+      const { rerender } = render(<Table view={v0} actions={actions} />);
+      rerenderFn = rerender;
+      const handIds = snap.myHand.map((c) => c.id);
+      const clickCard = (i: number): void => {
+        fireEvent.click(screen.getByTestId(`card-${handIds[i]}`));
+      };
+      // 组合 1
+      clickCard(0); clickCard(1); fireEvent.click(screen.getByTestId("make-group"));
+      // 组合 2（清空选择后另选 2 张）
+      selected = [];
+      rerender(<Table view={{ ...v0, selectedIds: [] }} actions={actions} />);
+      clickCard(2); clickCard(3); fireEvent.click(screen.getByTestId("make-group"));
+      expect(screen.getByTestId("ungroup-1")).toBeInTheDocument();
+      expect(screen.getByTestId("ungroup-2")).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("ungroup-all"));
+      expect(screen.queryByTestId("ungroup-1")).toBeNull();
+      expect(screen.queryByTestId("ungroup-2")).toBeNull();
     } finally {
       vi.useRealTimers();
     }

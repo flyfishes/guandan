@@ -764,3 +764,30 @@ button.ghost {
   box-shadow: 0 0 0 1.5px var(--gold);
 }
 
+/* ---------- 手动组牌 ---------- */
+.column.grouped {
+  background: rgba(255, 215, 90, 0.10);
+  border: 1.5px dashed var(--gold);
+  border-radius: 10px;
+  padding: 4px 6px 6px;
+  position: relative;
+}
+.column.grouped .label {
+  color: var(--gold);
+}
+.group-toggle {
+  position: absolute;
+  top: -10px;
+  right: -4px;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(30, 30, 40, 0.9);
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  box-shadow: none;
+}
+.group-toggle:hover {
+  background: rgba(255, 215, 90, 0.18);
+}
+

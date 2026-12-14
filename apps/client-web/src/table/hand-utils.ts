@@ -20,6 +20,77 @@ export function previewPattern(selected: CardDto[], levelRank: number): HandPatt
   return { type: p.type, mainWeight: p.mainWeight, length: p.length, cards: toDtoCards(p.cards) };
 }
 
+// ==================== 手动组牌（用户需求：人工选牌 → 组牌成整体 → 可恢复打散） ====================
+
+/** 一个手动组合：用户选中的若干张牌，命名后作为整体展示与选择 */
+export interface CardGroup {
+  id: number;
+  /** 展示名（如“顺子”“三带二”），可由识别自动给出，也可保留默认 */
+  label: string;
+  cardIds: number[];
+}
+
+/** 用已选中的牌创建组合；返回 null 表示选中数量不足（至少 2 张） */
+export function createGroup(groups: readonly CardGroup[], selectedIds: readonly number[], nextId: number, label?: string): { groups: CardGroup[]; group: CardGroup } | null {
+  if (selectedIds.length < 2) return null;
+  const ids = [...selectedIds].sort((a, b) => a - b);
+  // 同一张牌不能属于两个组合
+  const filtered = groups.filter((g) => !g.cardIds.some((id) => ids.includes(id)));
+  const group: CardGroup = { id: nextId, label: label ?? `组合${nextId}`, cardIds: ids };
+  return { groups: [...filtered, group], group };
+}
+
+/** 恢复（打散）：把一个组合的牌还原为普通牌；返回剩余组合 */
+export function dissolveGroup(groups: readonly CardGroup[], groupId: number): CardGroup[] {
+  return groups.filter((g) => g.id !== groupId);
+}
+
+/** 全部恢复 */
+export function dissolveAll(groups: readonly CardGroup[]): CardGroup[] {
+  return [];
+}
+
+/** 牌是否已被某个组合收编（渲染时归入组合列） */
+export function cardInAnyGroup(groups: readonly CardGroup[], cardId: number): boolean {
+  return groups.some((g) => g.cardIds.includes(cardId));
+}
+
+/** 组合整列是否全部选中（用于“整体选中/取消”的切换判断） */
+export function groupFullySelected(groups: readonly CardGroup[], groupId: number, selectedIds: readonly number[]): boolean {
+  const g = groups.find((x) => x.id === groupId);
+  if (!g) return false;
+  return g.cardIds.every((id) => selectedIds.includes(id));
+}
+
+/**
+ * 组合后的理牌视图：已组合的牌按组合成列（置左，按创建顺序），其余照默认理牌。
+ * 组合列的 label 优先用户命名；未命名时尝试识别牌型名。
+ */
+export function buildGroupedColumns(hand: CardDto[], levelRank: number, groups: readonly CardGroup[], base: HandColumn[]): HandColumn[] {
+  const groupedIds = new Set<number>();
+  const groupCols: HandColumn[] = [];
+  for (const g of groups) {
+    const cards = g.cardIds.map((id) => hand.find((c) => c.id === id)).filter((c): c is CardDto => !!c);
+    if (cards.length === 0) continue; // 该组合的牌已出完（出牌后自动失效由调用方清理）
+    cards.forEach((c) => groupedIds.add(c.id));
+    groupCols.push({ label: g.label, cards });
+  }
+  // 未组合的牌照 base 排列，但剔除已组合的牌；空列去掉
+  const rest = base
+    .map((col) => ({ label: col.label, cards: col.cards.filter((c) => !groupedIds.has(c.id)) }))
+    .filter((col) => col.cards.length > 0);
+  // base 里的自动识别标签列（炸弹等）若全部被组合收编会自然消失 ✓
+  return [...groupCols, ...rest];
+}
+
+/** 出牌后清理：把不再在手牌里的牌的组合剔除；空组合删除 */
+export function pruneGroups(groups: readonly CardGroup[], hand: readonly CardDto[]): CardGroup[] {
+  const ids = new Set(hand.map((c) => c.id));
+  return groups
+    .map((g) => ({ ...g, cardIds: g.cardIds.filter((id) => ids.has(id)) }))
+    .filter((g) => g.cardIds.length >= 2);
+}
+
 export interface HandColumn {
   /** 组合标签：炸弹/同花顺等；常规归列为 null */
   label: string | null;
