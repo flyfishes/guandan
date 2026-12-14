@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "掼蛋 Web 客户端（React + Vite）：只渲染脱敏视图、发送操作请求",
+  "description": "\u63bc\u86cb Web \u5ba2\u6237\u7aef\uff08React + Vite\uff09\uff1a\u53ea\u6e32\u67d3\u8131\u654f\u89c6\u56fe\u3001\u53d1\u9001\u64cd\u4f5c\u8bf7\u6c42",
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
@@ -35,6 +35,10 @@
     ".": {
       "types": "./src/table/view-reducer.ts",
       "default": "./src/table/view-reducer.ts"
+    },
+    "./network/game-client": {
+      "types": "./src/network/game-client.ts",
+      "default": "./src/network/game-client.ts"
     }
   }
 }

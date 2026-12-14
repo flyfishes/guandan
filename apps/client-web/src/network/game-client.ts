@@ -414,6 +414,70 @@ export class GameClient {
     return this.gc.request(MT.GC_REPLAY_QUERY_REQ, {});
   }
 
+  // ==================== 账户系统（doc/account-system-design.md §四） ====================
+
+  /**
+   * 账号密码注册（默认通道）。guestToken=当前游客会话：注册成功后服务端自动合并战绩并失效旧会话。
+   * 成功后更新本地 userId/token/nickname 并返回。
+   */
+  public async registerWithPassword(account: string, password: string, nickname?: string): Promise<{ userId: string; nickname: string }> {
+    const resp = await this.gc.request(MT.GC_REGISTER_REQ, {
+      account,
+      password,
+      nickname: nickname || undefined,
+      guestUserId: this.userId || undefined,
+      guestToken: this.opts.getToken() || undefined,
+    });
+    const p = resp.payload as { ok: boolean; userId: string; token: string; nickname: string; error?: string };
+    if (!p.ok) throw new Error(p.error ?? "注册失败");
+    this.userId = p.userId;
+    this.nickname = p.nickname;
+    this.opts.setToken(p.token);
+    this.emit();
+    return { userId: p.userId, nickname: p.nickname };
+  }
+
+  /** 账号密码登录（替换当前游客会话；本地 token 更新为服务端签发的新票据） */
+  public async loginWithPassword(account: string, password: string): Promise<{ userId: string; nickname: string }> {
+    const resp = await this.gc.request(MT.GC_PASSWORD_LOGIN_REQ, { account, password });
+    const p = resp.payload as { ok: boolean; userId: string; token: string; nickname: string; error?: string };
+    if (!p.ok) throw new Error(p.error ?? "登录失败");
+    this.userId = p.userId;
+    this.nickname = p.nickname;
+    this.opts.setToken(p.token);
+    this.emit();
+    return { userId: p.userId, nickname: p.nickname };
+  }
+
+  /** 登录态修改密码（服务端撤销其它会话，保留当前） */
+  public async changePassword(oldPassword: string, newPassword: string): Promise<void> {
+    const resp = await this.gc.request(MT.GC_PASSWORD_CHANGE_REQ, { oldPassword, newPassword });
+    const p = resp.payload as { ok: boolean; error?: string };
+    if (!p.ok) throw new Error(p.error ?? "修改失败");
+  }
+
+  /** 个人中心聚合：资料 + 段位 + 战绩 */
+  public async fetchProfile(): Promise<{ isGuest: boolean; nickname: string; rank: { points: number; tier: string; division: number } | null; stats: { totalMatches: number; wins: number; rankedWins: number; doubleDownRounds: number } | null }> {
+    const resp = await this.gc.request(MT.GC_PROFILE_REQ, {});
+    const p = resp.payload as { ok: boolean; profile?: { isGuest: boolean; nickname: string }; rank?: { points: number; tier: string; division: number } | null; stats?: { totalMatches: number; wins: number; rankedWins: number; doubleDownRounds: number } | null; error?: string };
+    if (!p.ok || !p.profile) throw new Error(p.error ?? "获取失败");
+    return { isGuest: p.profile.isGuest, nickname: p.profile.nickname, rank: p.rank ?? null, stats: p.stats ?? null };
+  }
+
+  /** 已绑定登录方式列表 */
+  public async fetchIdentities(): Promise<Array<{ identityId: string; kind: string; display: string }>> {
+    const resp = await this.gc.request(MT.GC_BIND_LIST_REQ, {});
+    const p = resp.payload as { ok: boolean; identities?: Array<{ identityId: string; kind: string; display: string }> };
+    return p.identities ?? [];
+  }
+
+  /** 解绑一种登录方式 */
+  public async unbind(identityId: string): Promise<void> {
+    const resp = await this.gc.request(MT.GC_UNBIND_REQ, { identityId });
+    const p = resp.payload as { ok: boolean; error?: string };
+    if (!p.ok) throw new Error(p.error ?? "解绑失败");
+  }
+
   public onRoomState(cb: (room: unknown) => void): () => void {
     return this.subscribeGc((e) => {
       if (e.msgType === MT.GC_ROOM_STATE_SYNC) cb(e.payload);

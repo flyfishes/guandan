@@ -13,6 +13,7 @@ export function Lobby({
   onEnterTable,
   onError,
   onShowReplays,
+  onOpenAccount,
 }: {
   client: GameClient;
   connected: boolean;
@@ -20,6 +21,8 @@ export function Lobby({
   onEnterTable: () => void;
   onError: (msg: string) => void;
   onShowReplays: () => void;
+  /** 打开账户面板（未登录=登录模式；已登录=个人中心） */
+  onOpenAccount: (mode: "login" | "profile") => void;
 }) {
   const [entering, setEntering] = useState(false);
   const [nickname, setNickname] = useState(() => localStorage.getItem("gd_nick") ?? "");
@@ -238,7 +241,13 @@ export function Lobby({
       <div className="sub">
         {connected ? (
           <>
-            已登录：<b data-testid="nickname">{client.nickname || "游客"}</b> · 云端竞技服
+            已登录：<b data-testid="nickname">{client.nickname || "游客"}</b> · 云端竞技服{" "}
+            <button className="ghost" data-testid="open-account" onClick={() => onOpenAccount("profile")}>
+              个人中心
+            </button>
+            <button className="ghost" data-testid="account-login-entry" onClick={() => onOpenAccount("login")}>
+              账号密码登录
+            </button>
           </>
         ) : (
           "连接中…"

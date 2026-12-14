@@ -20,6 +20,8 @@ import { RULE_LIMITS } from "@guandan/play-center-core";
 import type { MatchEndedSummary } from "@guandan/play-center-server";
 import { SessionManager } from "./session-manager.js";
 import { InMemoryStore, type IStore } from "./store/store.js";
+import { AuthService } from "./auth/auth-service.js";
+import { RankService, currentSeasonId } from "./rank/rank-service.js";
 
 export const MATCH_BOT_FILL_TIMEOUT_MS = 15_000;
 
@@ -112,6 +114,10 @@ export class GameCenterService {
   private readonly queue: MatchQueueEntry[] = [];
   public readonly tickets: SessionManager;
   public readonly store: IStore;
+  /** 账户内核（注册/登录/绑定/合并，doc/account-system-design.md） */
+  public readonly auth: AuthService;
+  /** 段位计算 */
+  public readonly ranks: RankService;
   private readonly opts: GameCenterOptions;
   private readonly now: () => number;
   private readonly setTimeoutFn: (cb: () => void, ms: number) => unknown;
@@ -123,6 +129,8 @@ export class GameCenterService {
     this.opts = opts;
     this.store = opts.store ?? new InMemoryStore();
     this.tickets = opts.sessionManager ?? new SessionManager();
+    this.auth = new AuthService(this.store);
+    this.ranks = new RankService(this.store);
     this.now = opts.now ?? (() => Date.now());
     this.setTimeoutFn = opts.setTimeoutFn ?? ((cb, ms) => setTimeout(cb, ms));
     this.clearTimeoutFn = opts.clearTimeoutFn ?? ((h) => clearTimeout(h as NodeJS.Timeout));
@@ -130,9 +138,27 @@ export class GameCenterService {
 
   // ==================== 鉴权 ====================
 
-  public auth(req: AuthReq, send: Session["send"], platform: PlatformType = "WEB"): AuthResp {
-    let user = req.token ? this.store.getUserByToken(req.token) : null;
-    if (!user) user = this.store.createUser(req.nickname);
+  /**
+   * 注册/密码登录成功后：把 userId 绑定到该 WS 连接的下行函数（等价 authenticate 的会话建立部分），
+   * 并恢复房间在线状态。
+   */
+  public attachSession(userId: string, send: Session["send"], platform: PlatformType = "WEB"): void {
+    const nickname = this.store.getUser(userId)?.nickname ?? this.store.getProfile(userId)?.nickname ?? userId;
+    const session: Session = { userId, nickname, platform, send, roomId: null };
+    this.sessions.set(userId, session);
+    const existingRoomId = this.userRoom.get(userId);
+    if (existingRoomId) {
+      session.roomId = existingRoomId;
+      const room = this.rooms.get(existingRoomId);
+      if (room) this.markOnline(room, userId, true);
+    }
+  }
+
+  /** 兼容旧客户端的游客/token 登录（新账号密码通道走 auth.* 与网关 GC_REGISTER/GC_PASSWORD_LOGIN） */
+  public authenticate(req: AuthReq, send: Session["send"], platform: PlatformType = "WEB"): AuthResp {
+    // token 优先：Session token（新体系）或旧 tk_ token（兼容既有客户端）
+    const valid = req.token ? this.auth.validateToken(req.token) : null;
+    const user = valid ? this.store.getUser(valid.userId) ?? this.store.createUser(valid.nickname) : this.store.createUser(req.nickname);
     const session: Session = { userId: user.userId, nickname: user.nickname, platform, send, roomId: null };
     this.sessions.set(user.userId, session);
     // 若已在房间中（重连），恢复关联
@@ -497,6 +523,21 @@ export class GameCenterService {
       replayCode: replay.replayCode,
     });
     await this.store.saveReplay(replay);
+    // 段位计算（仅排位局，doc/account-system-design.md §七）
+    try {
+      await this.ranks.applyForMatch(
+        {
+          ranked,
+          winnerTeam: summary.winnerTeam,
+          hadDoubleDown: replay.rounds.some((r) => r.resultType === "DOUBLE_DOWN" && r.winTeam === summary.winnerTeam),
+          passedA: replay.rounds.some((r) => r.passedA && r.winTeam === summary.winnerTeam),
+          players: summary.players.map((p) => ({ userId: p.userId, team: p.team, isBot: p.isBot })),
+        },
+        currentSeasonId(),
+      );
+    } catch (err) {
+      console.error("[guandan] rank apply failed:", err);
+    }
     // 双下局数统计
     const doubleDowns = new Map<string, number>();
     for (const r of replay.rounds) {

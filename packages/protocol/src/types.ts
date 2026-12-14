@@ -21,6 +21,19 @@ export const MsgType = {
   GC_ROOM_LEAVE_REQ: "GC_ROOM_LEAVE_REQ",
   GC_PROFILE_UPDATE_REQ: "GC_PROFILE_UPDATE_REQ",
   GC_PROFILE_UPDATE_RESP: "GC_PROFILE_UPDATE_RESP",
+  // ---- 账户系统（doc/account-system-design.md §四）----
+  GC_REGISTER_REQ: "GC_REGISTER_REQ",
+  GC_REGISTER_RESP: "GC_REGISTER_RESP",
+  GC_PASSWORD_LOGIN_REQ: "GC_PASSWORD_LOGIN_REQ",
+  GC_PASSWORD_LOGIN_RESP: "GC_PASSWORD_LOGIN_RESP",
+  GC_PASSWORD_CHANGE_REQ: "GC_PASSWORD_CHANGE_REQ",
+  GC_PASSWORD_CHANGE_RESP: "GC_PASSWORD_CHANGE_RESP",
+  GC_PROFILE_REQ: "GC_PROFILE_REQ",
+  GC_PROFILE_RESP: "GC_PROFILE_RESP",
+  GC_BIND_LIST_REQ: "GC_BIND_LIST_REQ",
+  GC_BIND_LIST_RESP: "GC_BIND_LIST_RESP",
+  GC_UNBIND_REQ: "GC_UNBIND_REQ",
+  GC_UNBIND_RESP: "GC_UNBIND_RESP",
   GC_ROOM_READY_REQ: "GC_ROOM_READY_REQ",
   GC_ROOM_START_REQ: "GC_ROOM_START_REQ",
   GC_MATCH_OVER_NOTIFY: "GC_MATCH_OVER_NOTIFY",
@@ -142,6 +155,103 @@ export interface ProfileUpdateReq {
 export interface ProfileUpdateResp {
   ok: boolean;
   nickname: string;
+  error?: string;
+}
+
+// ==================== 账户系统（doc/account-system-design.md） ====================
+
+/** 登录方式 */
+export type IdentityKind = "PASSWORD" | "PHONE" | "WECHAT" | "APPLE" | "GUEST";
+
+export interface RegisterReq {
+  /** 用户名（2~16 位字母数字下划线）或邮箱；以 @ 判定按邮箱处理 */
+  account: string;
+  password: string;
+  nickname?: string;
+  /** 游客转正式：携带当前游客 userId，注册成功后自动合并其数据 */
+  guestUserId?: string;
+  /** 当前会话 token：用于注册后撤销旧游客会话 */
+  guestToken?: string;
+}
+
+export interface RegisterResp {
+  ok: boolean;
+  userId: string;
+  token: string;
+  nickname: string;
+  /** 是否新注册（false = 账号已存在导致的失败场景除外） */
+  isNew?: boolean;
+  error?: string;
+}
+
+export interface PasswordLoginReq {
+  account: string;
+  password: string;
+}
+
+export interface PasswordLoginResp {
+  ok: boolean;
+  userId: string;
+  token: string;
+  nickname: string;
+  error?: string;
+}
+
+export interface PasswordChangeReq {
+  oldPassword: string;
+  newPassword: string;
+}
+
+export interface PasswordChangeResp {
+  ok: boolean;
+  error?: string;
+}
+
+/** 已绑定的登录方式（脱敏展示） */
+export interface IdentityDto {
+  identityId: string;
+  kind: IdentityKind;
+  /** 脱敏展示：用户名 / 邮箱 / 138****1234 / 微信昵称 */
+  display: string;
+  createdAt: number;
+}
+
+export interface BindListResp {
+  ok: boolean;
+  identities: IdentityDto[];
+  error?: string;
+}
+
+export interface UnbindReq {
+  identityId: string;
+}
+
+export interface UnbindResp {
+  ok: boolean;
+  error?: string;
+}
+
+/** 段位（青铜→雀圣，每段 3 小级） */
+export type Tier = "BRONZE" | "SILVER" | "GOLD" | "PLATINUM" | "DIAMOND" | "MASTER" | "GRANDMASTER";
+
+export interface RankDto {
+  points: number;
+  tier: Tier;
+  /** 段内小级（1~3） */
+  division: number;
+  seasonId: string;
+}
+
+export interface ProfileResp {
+  ok: boolean;
+  profile: {
+    userId: string;
+    nickname: string;
+    isGuest: boolean;
+    createdAt: number;
+  };
+  rank: RankDto | null;
+  stats: PlayerStatsDto | null;
   error?: string;
 }
 

@@ -96,19 +96,21 @@ export class GameCenterGateway {
       ws.send(JSON.stringify({ msgId: "", msgType, timestampMs: Date.now(), payload, ...extra }));
     };
     ws.on("message", (raw) => {
-      let env: Envelope;
-      try {
-        env = JSON.parse(raw.toString()) as Envelope;
-        assertEnvelope(env);
-      } catch (err) {
-        send(MT.SYS_ERROR_NOTIFY, { code: "PROTOCOL_ERROR", reason: err instanceof Error ? err.message : String(err) });
-        return;
-      }
-      try {
-        this.handleMessage(client, env, send);
-      } catch (err) {
-        send(MT.SYS_ERROR_NOTIFY, { code: "INTERNAL_ERROR", reason: err instanceof Error ? err.message : String(err) });
-      }
+      void (async () => {
+        let env: Envelope;
+        try {
+          env = JSON.parse(raw.toString()) as Envelope;
+          assertEnvelope(env);
+        } catch (err) {
+          send(MT.SYS_ERROR_NOTIFY, { code: "PROTOCOL_ERROR", reason: err instanceof Error ? err.message : String(err) });
+          return;
+        }
+        try {
+          await this.handleMessage(client, env, send);
+        } catch (err) {
+          send(MT.SYS_ERROR_NOTIFY, { code: "INTERNAL_ERROR", reason: err instanceof Error ? err.message : String(err) });
+        }
+      })();
     });
     ws.on("close", () => {
       if (client.userId) this.opts.service.disconnect(client.userId);
@@ -117,7 +119,7 @@ export class GameCenterGateway {
     });
   }
 
-  private handleMessage(client: Client, env: Envelope, send: (m: MsgType, p: unknown, e?: Record<string, unknown>) => void): void {
+  private async handleMessage(client: Client, env: Envelope, send: (m: MsgType, p: unknown, e?: Record<string, unknown>) => void): Promise<void> {
     const svc = this.opts.service;
     const reply = (msgType: MsgType, payload: unknown): void => {
       send(msgType, payload, { replyTo: env.msgId, ...(client.userId ? { senderId: client.userId } : {}) });
@@ -126,19 +128,73 @@ export class GameCenterGateway {
       reply(MT.SYS_HEARTBEAT_PONG, { t: Date.now() });
       return;
     }
+    // ---- 账户系统（doc/account-system-design.md §四）：注册/登录无需登录态 ----
+    if (env.msgType === MT.GC_REGISTER_REQ) {
+      const p = env.payload as { account: string; password: string; nickname?: string; guestUserId?: string; guestToken?: string };
+      const r = await svc.auth.register({ ...p, deviceLabel: "Web" });
+      if (!r.ok) {
+        send(MT.GC_REGISTER_RESP, { ok: false, userId: "", token: "", nickname: "", error: r.error }, { replyTo: env.msgId });
+        return;
+      }
+      client.userId = r.userId;
+      svc.attachSession(r.userId, (m, pl, e) => send(m as MsgType, pl, { ...(e ?? {}), senderId: r.userId }));
+      send(MT.GC_REGISTER_RESP, { ok: true, userId: r.userId, token: r.token, nickname: r.nickname, isNew: r.isNew }, { replyTo: env.msgId, senderId: r.userId });
+      return;
+    }
+    if (env.msgType === MT.GC_PASSWORD_LOGIN_REQ) {
+      const p = env.payload as { account: string; password: string };
+      const r = await svc.auth.loginWithPassword(p.account, p.password, "Web");
+      if (!r.ok) {
+        send(MT.GC_PASSWORD_LOGIN_RESP, { ok: false, userId: "", token: "", nickname: "", error: r.error }, { replyTo: env.msgId });
+        return;
+      }
+      client.userId = r.userId;
+      svc.attachSession(r.userId, (m, pl, e) => send(m as MsgType, pl, { ...(e ?? {}), senderId: r.userId }));
+      send(MT.GC_PASSWORD_LOGIN_RESP, { ok: true, userId: r.userId, token: r.token, nickname: r.nickname }, { replyTo: env.msgId, senderId: r.userId });
+      return;
+    }
     if (env.msgType === MT.GC_AUTH_REQ) {
       const sessionSend = (m: string, p: unknown, e?: Record<string, unknown>) =>
         send(m as MsgType, p, { ...(e ?? {}), ...(client.userId ? { senderId: client.userId } : {}) });
-      const resp = svc.auth(env.payload as AuthReq, sessionSend, "WEB");
+      const resp = svc.authenticate(env.payload as AuthReq, sessionSend, "WEB");
       client.userId = resp.userId;
       reply(MT.GC_AUTH_RESP, resp);
       return;
     }
+    // ---- 以下均为登录态操作（doc/account-system-design.md §四）----
     if (!client.userId) {
-      reply(MT.SYS_ERROR_NOTIFY, { code: "NOT_AUTHED", reason: "请先登录" });
+      send(MT.SYS_ERROR_NOTIFY, { code: "NOT_AUTHED", reason: "请先登录" }, { replyTo: env.msgId });
       return;
     }
     const uid = client.userId;
+    if (env.msgType === MT.GC_PASSWORD_CHANGE_REQ) {
+      const p = env.payload as { oldPassword: string; newPassword: string };
+      const r = await svc.auth.changePassword(uid, p.oldPassword, p.newPassword, env.msgId);
+      send(MT.GC_PASSWORD_CHANGE_RESP, { ok: r.ok, error: r.error }, { replyTo: env.msgId });
+      return;
+    }
+    if (env.msgType === MT.GC_PROFILE_REQ) {
+      const profile = svc.store.getProfile(uid);
+      const rank = svc.store.getRank(uid);
+      const stats = svc.queryStats(uid);
+      send(MT.GC_PROFILE_RESP, {
+        ok: !!profile,
+        profile: profile ? { userId: profile.userId, nickname: profile.nickname, isGuest: profile.isGuest, createdAt: profile.createdAt } : null,
+        rank: rank ? { points: rank.points, tier: rank.tier, division: rank.division, seasonId: rank.seasonId } : null,
+        stats,
+      }, { replyTo: env.msgId });
+      return;
+    }
+    if (env.msgType === MT.GC_BIND_LIST_REQ) {
+      send(MT.GC_BIND_LIST_RESP, { ok: true, identities: svc.auth.listIdentities(uid) }, { replyTo: env.msgId });
+      return;
+    }
+    if (env.msgType === MT.GC_UNBIND_REQ) {
+      const p = env.payload as { identityId: string };
+      const r = svc.auth.unbind(uid, p.identityId);
+      send(MT.GC_UNBIND_RESP, { ok: r.ok, error: r.error }, { replyTo: env.msgId });
+      return;
+    }
     switch (env.msgType) {
       case MT.GC_ROOM_CREATE_REQ: {
         const p = env.payload as { roomKind: "FRIEND" | "RANKED"; ruleConfig?: never };

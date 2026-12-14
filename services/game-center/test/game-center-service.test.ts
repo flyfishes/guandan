@@ -52,7 +52,7 @@ function makeService(opts: { botFillTimeoutMs?: number; allowClientHostForRanked
   const clients: TestClient[] = [];
   const connect = (nickname: string): TestClient => {
     const c: TestClient = { userId: "", inbox: [], send: (msgType, payload, extra) => c.inbox.push({ msgType, payload, extra }) };
-    const resp = service.auth({ nickname }, c.send, "WEB");
+    const resp = service.authenticate({ nickname }, c.send, "WEB");
     c.userId = resp.userId;
     clients.push(c);
     return c;
@@ -65,13 +65,13 @@ describe("鉴权", () => {
     const { service, connect } = makeService();
     const a = connect("小明");
     expect(a.userId).toMatch(/^u_/);
-    const resp2 = service.auth({ nickname: "x", token: service.store.getUser(a.userId)!.token }, () => {}, "WEB");
+    const resp2 = service.authenticate({ nickname: "x", token: service.store.getUser(a.userId)!.token }, () => {}, "WEB");
     expect(resp2.userId).toBe(a.userId);
     expect(resp2.nickname).toBe("小明");
   });
   it("无效 token 时创建新账号", () => {
     const { service } = makeService();
-    const r = service.auth({ nickname: "新", token: "bad" }, () => {});
+    const r = service.authenticate({ nickname: "新", token: "bad" }, () => {});
     expect(r.ok).toBe(true);
     expect(service.store.getUserByToken("bad")).toBeNull();
   });
@@ -207,7 +207,7 @@ describe("好友房", () => {
     service.disconnect(a.userId);
     const token = service.store.getUser(a.userId)!.token;
     const reconn: TestClient = { userId: "", inbox: [], send: (m, p, e) => reconn.inbox.push({ msgType: m, payload: p, extra: e }) };
-    const resp = service.auth({ nickname: "A", token }, reconn.send, "WEB");
+    const resp = service.authenticate({ nickname: "A", token }, reconn.send, "WEB");
     reconn.userId = resp.userId;
     expect(reconn.userId).toBe(a.userId);
     // 重连后房间状态已恢复（在线）

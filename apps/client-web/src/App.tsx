@@ -6,6 +6,7 @@ import type { ErrorNotify, ViewSnapshot } from "@guandan/protocol";
 import { GameClient } from "./network/game-client.js";
 import { Lobby } from "./pages/Lobby.js";
 import { ReplayList } from "./pages/ReplayList.js";
+import { AccountPanel } from "./pages/AccountPanel.js";
 import { Table } from "./table/Table.js";
 import type { TableView } from "./table/view-reducer.js";
 
@@ -30,6 +31,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [hintIds, setHintIds] = useState<number[] | undefined>(undefined);
   const [showReplays, setShowReplays] = useState(false);
+  const [accountView, setAccountView] = useState<"none" | "login" | "profile">("none");
 
   useEffect(() => {
     let mounted = true;
@@ -90,8 +92,10 @@ export default function App() {
         <Table view={view} actions={actions} hintIds={hintIds} />
       ) : showReplays ? (
         <ReplayList client={client} onBack={() => setShowReplays(false)} />
+      ) : accountView !== "none" ? (
+        <AccountPanel client={client} mode={accountView} onBack={() => setAccountView("none")} onError={showToast} />
       ) : (
-        <Lobby client={client} connected={connected} onEnterTable={() => {}} onError={showToast} onShowReplays={() => setShowReplays(true)} />
+        <Lobby client={client} connected={connected} onEnterTable={() => {}} onError={showToast} onShowReplays={() => setShowReplays(true)} onOpenAccount={(mode) => setAccountView(mode)} />
       )}
       {toast && (
         <div className="toast" role="alert">

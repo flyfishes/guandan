@@ -49,7 +49,7 @@ function makeClient(startBehaviour: "ok" | "reject" | "autostart" = "ok") {
 describe("大厅：好友房流程（回归：添加电脑后开始对局）", () => {
   it("创建房间后依次在 3 个空位添加电脑，每次添加后房间状态立即刷新", async () => {
     const { client } = makeClient();
-    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} />);
+    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} onOpenAccount={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
     await screen.findByTestId("room-code");
     // 3 个空位各有“添加电脑”下拉框
@@ -73,7 +73,7 @@ describe("大厅：好友房流程（回归：添加电脑后开始对局）", (
     const { client } = makeClient("ok");
     const onEnter = vi.fn();
     const onError = vi.fn();
-    render(<Lobby client={client} connected onEnterTable={onEnter} onError={onError} onShowReplays={() => {}} />);
+    render(<Lobby client={client} connected onEnterTable={onEnter} onError={onError} onShowReplays={() => {}} onOpenAccount={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
     await screen.findByTestId("room-code");
     for (let i = 0; i < 3; i++) {
@@ -92,7 +92,7 @@ describe("大厅：好友房流程（回归：添加电脑后开始对局）", (
     const { client } = makeClient("reject");
     const onEnter = vi.fn();
     const onError = vi.fn();
-    render(<Lobby client={client} connected onEnterTable={onEnter} onError={onError} onShowReplays={() => {}} />);
+    render(<Lobby client={client} connected onEnterTable={onEnter} onError={onError} onShowReplays={() => {}} onOpenAccount={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
     await screen.findByTestId("room-code");
     fireEvent.click(screen.getByRole("button", { name: "开始对局" }));
@@ -103,7 +103,7 @@ describe("大厅：好友房流程（回归：添加电脑后开始对局）", (
 
   it("房主可移除已添加的电脑，空位恢复可选", async () => {
     const { client } = makeClient();
-    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} />);
+    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} onOpenAccount={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
     await screen.findByTestId("room-code");
     fireEvent.change(screen.getAllByRole("combobox")[0]!, { target: { value: "EASY" } });
@@ -114,7 +114,7 @@ describe("大厅：好友房流程（回归：添加电脑后开始对局）", (
 
   it("局规显示：出牌/进还贡时限", async () => {
     const { client } = makeClient();
-    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} />);
+    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} onOpenAccount={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
     const panel = (await screen.findByTestId("room-code")).closest(".card-panel") as HTMLElement;
     expect(within(panel).getByText(/出牌 30s/)).toBeInTheDocument();
@@ -123,14 +123,14 @@ describe("大厅：好友房流程（回归：添加电脑后开始对局）", (
 
   it("房间面板说明自动开局规则", async () => {
     const { client } = makeClient();
-    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} />);
+    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} onOpenAccount={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
     expect(await screen.findByTestId("auto-start-hint")).toHaveTextContent("自动开局");
   });
 
   it("加满 4 席后服务端自动开局：房间状态变为对局中", async () => {
     const { client } = makeClient("autostart");
-    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} />);
+    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} onOpenAccount={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
     await screen.findByTestId("room-code");
     for (let i = 0; i < 3; i++) {
@@ -144,7 +144,7 @@ describe("大厅：好友房流程（回归：添加电脑后开始对局）", (
 
   it("房主座位显示“房主”而不是“未准备”（房主无需准备即可开始）", async () => {
     const { client } = makeClient();
-    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} />);
+    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} onOpenAccount={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
     await screen.findByTestId("room-code");
     expect(screen.getByText("房主")).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe("大厅：好友房流程（回归：添加电脑后开始对局）", (
     const { client } = makeClient("ok");
     let resolveStart!: (v: unknown) => void;
     vi.spyOn(client, "startRoom").mockReturnValue(new Promise((r) => (resolveStart = r)) as never);
-    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} />);
+    render(<Lobby client={client} connected onEnterTable={() => {}} onError={() => {}} onShowReplays={() => {}} onOpenAccount={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
     await screen.findByTestId("room-code");
     for (let i = 0; i < 3; i++) {
@@ -181,7 +181,7 @@ describe("大厅：好友房流程（回归：添加电脑后开始对局）", (
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const onError = vi.fn();
-      render(<Lobby client={client} connected onEnterTable={() => {}} onError={onError} onShowReplays={() => {}} />);
+      render(<Lobby client={client} connected onEnterTable={() => {}} onError={onError} onShowReplays={() => {}} onOpenAccount={() => {}} />);
       fireEvent.click(screen.getByRole("button", { name: "创建好友房" }));
       await screen.findByTestId("room-code");
       for (let i = 0; i < 3; i++) {
