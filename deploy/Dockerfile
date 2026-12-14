@@ -65,12 +65,18 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json pnpm-workspace.yaml .npmrc ./
 COPY --from=build /app/node_modules ./node_modules
+# pnpm 把 workspace 包之间的链接（@guandan/*）放在各包自己的 node_modules 下，必须一并拷贝，
+# 否则容器内 import "@guandan/play-center-server" 解析失败 → 进程 exit 1 → 反复重启（DECISIONS.md I60）
+COPY --from=build /app/packages/protocol/node_modules packages/protocol/node_modules
 COPY --from=build /app/packages/protocol/package.json packages/protocol/package.json
 COPY --from=build /app/packages/protocol/dist packages/protocol/dist
+COPY --from=build /app/packages/play-center-core/node_modules packages/play-center-core/node_modules
 COPY --from=build /app/packages/play-center-core/package.json packages/play-center-core/package.json
 COPY --from=build /app/packages/play-center-core/dist packages/play-center-core/dist
+COPY --from=build /app/services/play-center-server/node_modules services/play-center-server/node_modules
 COPY --from=build /app/services/play-center-server/package.json services/play-center-server/package.json
 COPY --from=build /app/services/play-center-server/dist services/play-center-server/dist
+COPY --from=build /app/services/game-center/node_modules services/game-center/node_modules
 COPY --from=build /app/services/game-center/package.json services/game-center/package.json
 COPY --from=build /app/services/game-center/dist services/game-center/dist
 COPY --from=build /app/apps/client-web/dist apps/client-web/dist

@@ -37,13 +37,21 @@ async function main(): Promise<void> {
   while (!client.view && Date.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 50));
   if (!client.view) throw new Error("未收到快照");
   console.log("✓ 进入牌桌 seat", client.view.snapshot.viewerSeat, "手牌", client.view.snapshot.myHand.length, "Bot", client.view.snapshot.players.filter((p) => p.isBot).length);
+  // 首出者随机：等待轮到我再出牌（否则服务端会以 NOT_YOUR_TURN 拒绝）
+  const wait = async (p: () => boolean, ms = 40_000): Promise<boolean> => {
+    const t = Date.now();
+    while (!p() && Date.now() - t < ms) await new Promise((r) => setTimeout(r, 25));
+    return p();
+  };
+  await wait(() => !!client.view && client.view.snapshot.table.currentTurnSeat === client.view.snapshot.viewerSeat && client.view.snapshot.roundState.roundState === "R_PLAYING" && client.view.snapshot.matchInfo.matchState === "MATCH_ACTIVE");
+  const handBefore = client.view.snapshot.myHand.length;
   const card = client.view.snapshot.myHand[0]!;
   client.setSelection([card.id]);
   client.playCards([card.id]);
   const t1 = Date.now();
-  while (client.view.snapshot.myHand.length !== 26 && Date.now() - t1 < 5000) await new Promise((r) => setTimeout(r, 20));
-  if (client.view.snapshot.myHand.length !== 26) throw new Error("出牌未生效");
-  console.log("✓ 出牌成功，手牌 26");
+  while (client.view.snapshot.myHand.length >= handBefore && Date.now() - t1 < 5000) await new Promise((r) => setTimeout(r, 20));
+  if (client.view.snapshot.myHand.length >= handBefore) throw new Error("出牌未生效");
+  console.log(`✓ 出牌成功，手牌 ${handBefore} → ${client.view.snapshot.myHand.length}`);
   client.requestHint();
   await new Promise((r) => setTimeout(r, 800));
   console.log(hintOk ? "✓ 提示返回候选" : "✗ 提示无返回");
