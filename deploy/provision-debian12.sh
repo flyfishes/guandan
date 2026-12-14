@@ -20,7 +20,7 @@ die()  { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2; exit 1; }
 
 [[ $(id -u) -eq 0 ]] || die "请以 root 运行（或 sudo bash provision-debian12.sh）"
 . /etc/os-release
-{ [[ "${ID:-}" == "debian" && "${VERSION_ID:-}" == 12 ]] || [[ "${ID:-}" == "ubuntu" ]]; } \
+{ [[ "${ID:-}" == "debian" && "${VERSION_ID:-}" -ge 12 ]] || [[ "${ID:-}" == "ubuntu" ]]; } \
   || die "本脚本面向 Debian 12（bookworm）；当前为 ${PRETTY_NAME:-unknown}"
 
 log "系统: ${PRETTY_NAME}"

@@ -117,6 +117,7 @@ http://<服务器IP>:3000                       # 游客直接进入大厅
 | WebSocket 握手 400 | 反代缺 Upgrade 头（使用本仓库的反代脚本可避免）；或直连时端口未放行 |
 | 容器反复重启 | `docker logs guandan` 查看报错；常见为端口占用（`ss -ltnp \| grep 3000`） |
 | 服务器构建时 npm 超时 | 走代理：`deploy-server.sh` 会透传 `HTTP_PROXY/HTTPS_PROXY`；或改用 offline 模式 |
+| 构建报 `ERR_PNPM_IGNORED_BUILDS: esbuild` | 已在仓库 `pnpm-workspace.yaml`（`allowBuilds: esbuild: true`）修复；若你的分支没有该行，手工补上后重试（pnpm 11 的键名是 `allowBuilds`，不是旧文档的 `onlyBuiltDependencies`） |
 | 防火墙外网仍不通 | 云厂商安全组需另行放行 3000 或 80/443 |
 
 ## 7. 脚本一览

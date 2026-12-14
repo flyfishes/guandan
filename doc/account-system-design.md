@@ -1,8 +1,8 @@
 # 玩家账户系统设计方案（Phase 1.5）
 
 > 状态：**待评审方案**（未实现）
-> 目标：在现有 Game Center 的游客模式基础上，补齐 PRD 4.1 要求的账号体系（手机号验证码 / 微信 / Apple ID / 游客），并预留段位成长与好友社交的数据结构。
-> 设计原则：① 不破坏现有 `token` 恢复会话的客户端流程 ② 存储走既有 `IStore` 抽象，默认内存实现可直接跑 ③ 安全边界清晰（token 不落日志、密码不做——全部走验证码/第三方 OAuth）。
+> 目标：在现有 Game Center 的游客模式基础上，补齐账号体系。**默认登录方式为用户名/邮箱 + 密码**（注册即登录，无需短信或第三方资质）；手机号验证码、微信、Apple ID 为可选增强通道；预留段位成长与好友社交的数据结构。
+> 设计原则：① 不破坏现有 `token` 恢复会话的客户端流程 ② 存储走既有 `IStore` 抽象，默认内存实现可直接跑 ③ 安全边界清晰（token 不落日志；密码仅存加盐哈希，任何通道都不落明文日志）。
 
 ---
 
@@ -21,7 +21,8 @@
 
 | PRD 要求 | 差距 |
 | --- | --- |
-| 手机号验证码登录 | 无手机号字段、无验证码通道 |
+| **用户名/邮箱 + 密码**（默认方式） | 无用户名/邮箱字段、无密码哈希与校验逻辑 |
+| 手机号验证码登录 | 无手机号字段、无验证码通道（可选增强通道） |
 | 微信 / Apple ID 一键登录 | 无 OAuth 对接与第三方账号绑定 |
 | 游客体验模式 | 有，但游客与正式账号**无法合并**（游客数据会丢） |
 | 段位（青铜至雀圣） | 战绩有数据，无段位计算 |
@@ -56,10 +57,11 @@
 
 | 方式 | 流程 | 服务端要点 | 一阶段范围 |
 | --- | --- | --- | --- |
-| **游客** | 现状不变 | `createUser(guest=true)`，Identity 记 `guest:<deviceId>` | ✅ 已有，补 Identity 记录 |
-| **手机号验证码** | 输入手机号 → 发码 → 提交验证码 → 登录/注册 | ① 验证码 6 位数字，5 分钟有效，单号 60s 限发 1 条、24h 限 10 条 ② 码存内存（`Map<phone, {code, expiresAt, attempts}>`），错误 5 次作废 ③ **发送通道抽象 `SmsSender` 接口**：一阶段提供 `ConsoleSmsSender`（验证码打印到服务端日志，联调用），生产接阿里云/腾讯云 SMS 只需换实现 ④ 手机号格式校验（中国大陆 `1[3-9]\d{9}`，可扩展国际区号） | ✅ 实现核心流程；真实短信发送为部署配置项 |
-| **微信** | OAuth2 标准流程：跳转授权页 → 带 `code` 回调 → 服务端用 code+secret 换 `openid/unionid` → 按 unionid 查/建账号 | ① **`WxClient` 接口**抽象（`codeToSession()`），一阶段提供 `MockWxClient`（本地模拟返回固定 openid），生产填 AppID/Secret 即生效 ② 只取 openid/unionid/昵称/头像，不碰支付权限 ③ Web 扫码与 App 内拉起微信共用同一回调 | ✅ 实现完整流程（Mock 通道），真实凭据为部署配置 |
-| **Apple ID** | 前端拿 `identityToken`（JWT）→ 服务端验签 → 取 `sub` 为唯一标识 | ① 验签用 Apple 公钥（JWKS，缓存 24h）② 一阶段提供 `MockAppleVerifier` ③ iOS 端（暂缓阶段）接入后无需改服务端 | ✅ 实现验签流程（Mock 通道） |
+| **用户名/邮箱 + 密码（默认方式）** | 注册表单（用户名或邮箱 + 密码 + 昵称）→ 提交即注册并登录；已有账号则密码登录 | ① 唯一键：用户名（`^\w{2,16}$` 大小写字母数字下划线）或邮箱（RFC 简化校验 + 大小写归一），二者任选其一注册，均可用于登录 ② **密码哈希：scrypt**（Node 内置 `crypto.scrypt`，N=16384/r=8/p=1，每账号独立 16 字节随机盐，存 `hash:salt`，不引入 bcrypt/argon2 外部依赖）③ 登录失败限制：同账号连续错 5 次锁定 15 分钟（内存计数），错误提示统一为"用户名或密码错误"（不泄露账号是否存在）④ 注册限流：同一 IP 短时间批量注册告警（一阶段记录不拦截）⑤ 用户名/邮箱全局唯一（IStore 唯一索引语义） | ✅ 一阶段核心实现 |
+| **游客** | 现状不变 | `createUser(guest=true)`，Identity 记 `guest:<deviceId>`；可与密码账号合并（§2.3） | ✅ 已有，补 Identity 记录 |
+| **手机号验证码**（可选） | 输入手机号 → 发码 → 提交验证码 → 登录/注册 | ① 验证码 6 位数字，5 分钟有效，单号 60s 限发 1 条、24h 限 10 条 ② 码存内存（`Map<phone, {code, expiresAt, attempts}>`），错误 5 次作废 ③ **发送通道抽象 `SmsSender` 接口**：一阶段提供 `ConsoleSmsSender`（验证码打印到服务端日志，联调用），生产接阿里云/腾讯云 SMS 只需换实现 ④ 手机号格式校验（中国大陆 `1[3-9]\d{9}`，可扩展国际区号） | ✅ 实现核心流程；真实短信发送为部署配置项 |
+| **微信**（可选） | OAuth2 标准流程：跳转授权页 → 带 `code` 回调 → 服务端用 code+secret 换 `openid/unionid` → 按 unionid 查/建账号 | ① **`WxClient` 接口**抽象（`codeToSession()`），一阶段提供 `MockWxClient`（本地模拟返回固定 openid），生产填 AppID/Secret 即生效 ② 只取 openid/unionid/昵称/头像，不碰支付权限 ③ Web 扫码与 App 内拉起微信共用同一回调 | ✅ 实现完整流程（Mock 通道），真实凭据为部署配置 |
+| **Apple ID**（可选） | 前端拿 `identityToken`（JWT）→ 服务端验签 → 取 `sub` 为唯一标识 | ① 验签用 Apple 公钥（JWKS，缓存 24h）② 一阶段提供 `MockAppleVerifier` ③ iOS 端（暂缓阶段）接入后无需改服务端 | ✅ 实现验签流程（Mock 通道） |
 | **绑定/解绑** | 已登录账号追加 Identity | 手机号/微信/Apple 各自唯一；解绑前必须至少保留 1 个可登录方式 | ✅ |
 
 ### 2.3 游客账号合并（防数据丢失的关键体验）
@@ -88,9 +90,14 @@
 interface UserIdentityRecord {
   id: string;               // identity_id
   userId: string;           // 所属账号
-  kind: "PHONE" | "WECHAT" | "APPLE" | "GUEST";
-  /** 该方式的唯一键：phone=E.164；wechat=unionid；apple=sub；guest=deviceId */
+  kind: "PASSWORD" | "PHONE" | "WECHAT" | "APPLE" | "GUEST";
+  /**
+   * 该方式的唯一键：PASSWORD=用户名（`u:张三`）或邮箱小写（`e:a@b.c` 前缀区分）；
+   * phone=E.164；wechat=unionid；apple=sub；guest=deviceId
+   */
   externalId: string;
+  /** 仅 PASSWORD 身份使用：scrypt 哈希 `hash:salt`（16B 随机盐），绝不存明文 */
+  secretHash?: string;
   /** 手机号仅存后四位用于展示，完整号码单独加密存储（可选，一阶段不存原文） */
   display: string;          // "138****1234" / 微信昵称
   createdAt: number;
@@ -158,7 +165,12 @@ applyRankDelta(userId, delta, seasonId): RankRecord
 | MsgType | 方向 | payload | 说明 |
 | --- | --- | --- | --- |
 | `GC_AUTH_REQ`（扩展） | C→S | `{ mode: "GUEST"\|"TOKEN", nickname?, token?, deviceId? }` | 现有字段兼容：不传 mode 视为 GUEST/TOKEN |
-| `GC_SMS_SEND_REQ` | C→S | `{ phone: "138…", scene: "LOGIN"\|"BIND" }` | 发验证码；限流后返回错误码 |
+| `GC_REGISTER_REQ` | C→S | `{ account: "用户名或邮箱", password, nickname? , guestUserId? }` | **注册即登录**；account 以 `@` 判定按邮箱处理否则按用户名；带 guestUserId 时先执行游客合并再建 PASSWORD 身份 |
+| `GC_REGISTER_RESP` | S→C | `{ ok, userId, token, nickname, error? }` | 与 AUTH_RESP 同构，客户端可复用后续流程 |
+| `GC_PASSWORD_LOGIN_REQ` | C→S | `{ account, password }` | 用户名或邮箱 + 密码登录 |
+| `GC_PASSWORD_LOGIN_RESP` | S→C | `{ ok, userId, token, nickname, error? }` | 连续失败触发账号锁定（§安全要点） |
+| `GC_PASSWORD_CHANGE_REQ` / `_RESP` | C↔S | `{ oldPassword, newPassword }` / `{ ok, error? }` | 登录态修改密码（改后撤销其它会话，保留当前） |
+| `GC_SMS_SEND_REQ` | C→S | `{ phone: "138…", scene: "LOGIN"\|"BIND" }` | 发验证码；限流后返回错误码（可选通道） |
 | `GC_SMS_SEND_RESP` | S→C | `{ ok, intervalSec?, error? }` | |
 | `GC_PHONE_LOGIN_REQ` | C→S | `{ phone, code, guestUserId? }` | 带 guestUserId 表示「游客→正式」绑定+合并 |
 | `GC_PHONE_LOGIN_RESP` | S→C | `{ ok, userId, token, nickname, isNew?, error? }` | |
@@ -179,7 +191,8 @@ applyRankDelta(userId, delta, seasonId): RankRecord
 ```
 services/game-center/src/
 ├── auth/
-│   ├── auth-service.ts        # AuthCoreService：登录/注册/绑定/合并 业务逻辑（纯逻辑，依赖 IStore + 通道接口）
+│   ├── auth-service.ts        # AuthCoreService：注册/登录/绑定/合并 业务逻辑（纯逻辑，依赖 IStore + 通道接口）
+│   │                          # 含 passwordRegister()/passwordLogin()（默认方式）与游客合并
 │   ├── sms/
 │   │   ├── sms-sender.ts      # interface SmsSender { send(phone, code): Promise<void> }
 │   │   ├── console-sender.ts  # 一阶段：打印到日志（联调）
@@ -189,7 +202,8 @@ services/game-center/src/
 │   │   ├── mock-wechat.ts     # 一阶段 Mock
 │   │   ├── apple-verifier.ts  # interface AppleVerifier { verify(identityToken): Promise<{sub}> }
 │   │   └── mock-apple.ts
-│   ├── verification-codes.ts  # 验证码生成/校验/防爆破（内存，TTL 5min）
+│   ├── password.ts            # 密码哈希（scrypt）/校验/强度要求/登录锁定计数
+│   ├── verification-codes.ts  # 验证码生成/校验/防爆破（内存，TTL 5min，可选通道）
 │   └── token-service.ts       # 会话签发/校验/续期（token 哈希存储）
 ├── rank/
 │   └── rank-service.ts        # 段位计算（见 §七）
@@ -198,6 +212,7 @@ services/game-center/src/
 ```
 
 **安全要点**：
+0. **密码安全（默认通道）**：scrypt 加盐哈希（每账号独立盐），数据库不存明文；日志与响应永不输出密码；强度要求 ≥8 位且含字母（建议数字+字母组合，不强制特殊字符以降低遗忘率）；登录失败统一文案防枚举；改密码后撤销其它会话。
 1. **验证码防爆破**：同一 token 会话校验错误 5 次作废该验证码；同一手机号 1 小时内错 10 次，锁定 30 分钟。
 2. **token 处理**：仅存 SHA-256 哈希；日志/响应中永远不输出完整 token；过期滑动续期（剩余 <2 天时自动续到 7 天）。
 3. **第三方凭据**：AppSecret/微信凭据只从环境变量读取（`config/env/.env.production.example` 增加 `WX_APPID/WX_SECRET`、`SMS_PROVIDER` 等），不进代码库。
@@ -213,10 +228,11 @@ services/game-center/src/
   ├─ localStorage 有 token ──▶ GC_AUTH_REQ(TOKEN) ──▶ 成功 → 进大厅（现状流程不变）
   │                                        └─ 失效 → 弹登录面板（游客按钮置顶）
   └─ 无 token ──▶ 登录面板：
-        [游客一键进入]（现状，最显眼）
-        [手机号登录]  → 手机号+验证码 → GC_PHONE_LOGIN_REQ（携带当前 guestUserId 合并战绩）
-        [微信登录]    → 跳转/拉起 → 回调 code → GC_OAUTH_LOGIN_REQ
-        [Apple 登录]  → identityToken → GC_OAUTH_LOGIN_REQ
+        [账号密码]（默认主面板）：注册（用户名/邮箱+密码+昵称）与登录双 Tab；注册时若当前是游客则自动合并战绩
+        [游客一键进入]（次级按钮，保留"先玩起来"）
+        [手机号登录]（可选）→ 手机号+验证码 → GC_PHONE_LOGIN_REQ（携带当前 guestUserId 合并战绩）
+        [微信登录]（可选）→ 跳转/拉起 → 回调 code → GC_OAUTH_LOGIN_REQ
+        [Apple 登录]（可选）→ identityToken → GC_OAUTH_LOGIN_REQ
 个人中心（大厅右上角头像）：
   昵称/头像编辑（已有昵称接口，扩展头像）
   已绑定方式管理（绑定/解绑）
@@ -224,7 +240,7 @@ services/game-center/src/
   段位/战绩看板（现有 stats + 新段位）
 ```
 
-客户端改动集中在 `network/game-client.ts`（新增 6~8 个请求方法）与登录/个人中心两个 UI 组件；牌桌与对局流程零改动。
+客户端改动集中在 `network/game-client.ts`（新增 register/passwordLogin/changePassword 等请求方法）与登录面板（默认账号密码 Tab）、个人中心（改密码入口）；牌桌与对局流程零改动。
 
 ---
 
@@ -260,10 +276,10 @@ services/game-center/src/
 
 | 阶段 | 内容 | 预估 |
 | --- | --- | --- |
-| **1. 账号内核** | 数据模型 + IStore 扩展 + AuthCoreService（手机号验证码 + 游客绑定 + 合并）+ 协议扩展 + 网关消息 | 2~3 天 |
+| **1. 账号内核** | 数据模型 + IStore 扩展 + AuthCoreService（**账号密码注册/登录（默认）** + 游客绑定 + 合并）+ 协议扩展 + 网关消息；手机号验证码与 OAuth 通道后置 | 2~3 天 |
 | **2. 客户端** | 登录面板（游客/手机号）、个人中心（资料/绑定/会话管理）、token 失效处理 | 1.5~2 天 |
 | **3. 段位** | RankService + 结算挂钩（对局结束已有 onMatchEnded 入口）+ 展示 | 1 天 |
-| **4. OAuth 通道** | 微信/Apple 抽象接口 + Mock 实现 + 真实凭据配置位（真实联调需运营提供资质） | 1 天 |
+| **4. 可选通道** | 手机号验证码（SMS Mock）、微信/Apple 抽象接口 + Mock 实现 + 真实凭据配置位（真实联调需运营提供资质） | 1 天 |
 | **5. 加固** | 限流、锁定、审计日志、部署文档与 env 模板更新 | 0.5~1 天 |
 
 合计约 **6~8 个工作日**。手机号验证码的真实短信通道与微信/Apple 真实资质属于**部署配置**，不影响代码交付（Mock 通道下全部流程可测试）。
@@ -274,8 +290,9 @@ services/game-center/src/
 
 | # | 问题 | 可选项 | 推荐 |
 | :-: | --- | --- | --- |
-| Q1 | 短信通道 | ① 接真实 SMS ② Console Mock（验证码打印到服务端日志） | **②**（一阶段联调，无需运营资质；生产换实现即可） |
-| Q2 | 微信/Apple | ① 真实凭据 ② Mock 通道 | **②**（同上） |
+| Q0 | **默认登录方式** | ① 用户名/邮箱+密码 ② 手机号验证码 ③ 仅游客 | **①**（无需短信资质、无第三方依赖、注册成本最低；用户名与邮箱均可注册与登录） |
+| Q1 | 手机号短信通道（可选） | ① 接真实 SMS ② Console Mock（验证码打印到服务端日志） | **②**（一阶段联调，无需运营资质；生产换实现即可） |
+| Q2 | 微信/Apple（可选） | ① 真实凭据 ② Mock 通道 | **②**（同上） |
 | Q3 | 游客数据合并方向 | ① 游客→正式 ② 询问用户选择 | **①** |
 | Q4 | token 有效期 | ① 7 天滑动 ② 24h 短会话 | **①**（游戏场景重连频繁，短会话体验差） |
 | Q5 | 段位是否本阶段上线 | ① 一并实现 ② 只留表结构 | **①**（数据已齐：ranked 胜负/双下/过 A，计算简单） |
