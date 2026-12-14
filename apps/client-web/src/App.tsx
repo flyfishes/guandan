@@ -63,6 +63,14 @@ export default function App() {
     };
   }, [client]);
 
+  /** 返回大厅（游戏进行中=退出本场比赛）：断开与 GameCenter/PlayCenter 的连接。
+   * 服务端将对局中的座位交给电脑托管，其余玩家不受影响。 */
+  const exitMatch = useCallback(() => {
+    setView(null);
+    setHintIds(undefined);
+    client.exitMatch();
+  }, [client]);
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((t) => (t === msg ? null : t)), 3000);

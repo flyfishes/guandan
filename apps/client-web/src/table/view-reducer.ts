@@ -59,7 +59,8 @@ export function viewFromSnapshot(snapshot: ViewSnapshot, prev: TableView | null 
     turnEndsAtLocal,
     actingSeat,
     // 快照不含历史出牌明细：只能从当前这一手开始重建
-    trick: snapshot.table.lastPlayed ? [{ seatNo: snapshot.table.lastPlayed.seatNo, cards: snapshot.table.lastPlayed.cards, pattern: snapshot.table.lastPlayed.pattern }] : [],
+    // 快照只代表“最近一手”权威；桌面一圈展示由事件流累积（避免快照重置把整圈清掉）
+    trick: [],
     selectedIds: prev && prev.epoch === snapshot.epoch ? prev.selectedIds.filter((id) => snapshot.myHand.some((c) => c.id === id)) : [],
     lastError: prev?.lastError ?? null,
     pending: false,
@@ -173,10 +174,15 @@ function applyOne(view: TableView, ev: GameEventDto, receivedAt: number): TableV
           s.players[seat]!.finishedRank = s.roundState.finishedOrder.length;
         }
       }
-      s.table.passedSeats = [];
+      // 新一轮（大者自由出牌）：清空上一圈各家展示与“不出”标记，只留新的这一手
+      if (p.isNewTrick) {
+        trick = [];
+        s.table.passedSeats = [];
+      }
+      // 本圈各家出牌累积展示：其余玩家各自区域一直显示自己这轮的牌，直到本轮结束被清空
+      const rest = trick.filter((t) => t.seatNo !== seat);
+      trick = [...rest, { seatNo: seat!, cards, pattern }];
       if (seat === s.viewerSeat) s.myHand = s.myHand.filter((c) => !cards.some((x) => x.id === c.id));
-      // 桌面只显示最近一手出牌：后出者压制前，前者作废清空
-      trick = [{ seatNo: seat!, cards, pattern }];
       break;
     }
     case "PASSED":

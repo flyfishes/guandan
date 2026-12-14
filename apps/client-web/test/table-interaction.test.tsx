@@ -58,6 +58,8 @@ const cardById = (id: number) => screen.getByTestId(`card-${id}`);
 
 describe("牌桌交互", () => {
 
+
+
   it("渲染四家座位、手牌列与操作按钮", () => {
     renderTable(makeSnapshot());
     expect(screen.getByText("玩家1")).toBeInTheDocument();
@@ -66,7 +68,8 @@ describe("牌桌交互", () => {
     expect(screen.getByRole("button", { name: "出牌" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "提示" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "托管" })).toBeInTheDocument();
-    expect(screen.getAllByText("剩 27 张")).toHaveLength(4);
+    // 剩牌 >10 张时不显示（DECISIONS I64）
+    expect(screen.queryByText(/剩 \d+ 张/)).toBeNull();
   });
 
   it("单击选牌：调用 setSelection 切换该牌", () => {
@@ -149,24 +152,38 @@ describe("牌桌交互", () => {
     expect(screen.getAllByText(/🤖 进阶/)).toHaveLength(3);
   });
 
-  it("剩牌 ≤5 显示警示样式", () => {
+  it("剩牌 ≤10 才显示；≤2 张警示样式（DECISIONS I64）", () => {
     const snap = makeSnapshot();
-    snap.players[2]!.remainingCount = 4;
+    snap.players[2]!.remainingCount = 15;
+    snap.players[1]!.remainingCount = 10;
+    snap.players[3]!.remainingCount = 2;
     renderTable(snap);
-    expect(screen.getByText("剩 4 张")).toHaveClass("warn");
+    // 15 张不显示；10 张显示（普通）；2 张显示且警示
+    expect(screen.queryByText("剩 15 张")).toBeNull();
+    expect(screen.getByText("剩 10 张")).not.toHaveClass("warn");
+    expect(screen.getByText("剩 2 张")).toHaveClass("warn");
   });
 
-  it("桌面显示对手最近出的牌与“不出”气泡", () => {
-    const cards = [C(11), C(11, 1)];
-    const pattern = { type: "PAIR", mainWeight: 11, length: 2, cards };
-    const snap = makeSnapshot({
-      table: { currentTurnSeat: 0, turnSeq: 3, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pattern, lastPlayed: { seatNo: 1, cards, pattern }, passedSeats: [2] },
-    });
-    renderTable(snap);
+  it("一圈内各家展示自己出的牌与“不出”标记，直到新一轮清空（DECISIONS I64）", () => {
+    const base = makeSnapshot();
+    base.lastSeqNo = 10;
+    const v0 = viewFromSnapshot(base);
+    const evt = (seqNo: number, kind: string, seatNo: number, payload: unknown): GameEventDto => ({ seqNo, timestampMs: 0, kind: kind as GameEventDto["kind"], seatNo, payload });
+    const pairA = [C(9), C(9, 1)];
+    const pairB = [C(14), C(14, 1)];
+    // 座位 1 自由出对子（新一轮）→ 座位 2 不出 → 座位 3 出更大的对子（同圈）
+    const r1 = applyEventBatch(v0, [evt(11, "PLAYED", 1, { cards: pairA, pattern: { type: "PAIR", mainWeight: 9, length: 2 }, remainingCount: 25, isNewTrick: true })], 1);
+    if (r1.kind !== "applied") throw new Error("expected applied");
+    const r2 = applyEventBatch(r1.view, [evt(12, "PASSED", 2, undefined)], 1);
+    if (r2.kind !== "applied") throw new Error("expected applied");
+    const r3 = applyEventBatch(r2.view, [evt(13, "PLAYED", 3, { cards: pairB, pattern: { type: "PAIR", mainWeight: 14, length: 2 }, remainingCount: 25 })], 1);
+    if (r3.kind !== "applied") throw new Error("expected applied");
+    const actions = makeActions();
+    render(<Table view={r3.view} actions={actions} />);
+    // 座位 1 与座位 3 都显示自己本圈出的牌；座位 2 显示“不出”
     const seat1 = screen.getByTestId("seat-1");
-    // 座位出牌区展示两张 11 的牌面（各出现一次）
-    expect(within(seat1).getByTestId(`card-${cards[0]!.id}`)).toBeInTheDocument();
-    expect(within(seat1).getByTestId(`card-${cards[1]!.id}`)).toBeInTheDocument();
+    expect(within(seat1).getByTestId(`card-${pairA[0]!.id}`)).toBeInTheDocument();
+    expect(within(screen.getByTestId("seat-3")).getByTestId(`card-${pairB[0]!.id}`)).toBeInTheDocument();
     expect(within(screen.getByTestId("seat-2")).getByText("不出")).toBeInTheDocument();
   });
 });
@@ -257,12 +274,12 @@ describe("操作按钮与状态机对齐（DECISIONS I41）", () => {
     expect(screen.getByTestId("seat-0").querySelector(".pass")).toBeNull();
   });
 
-  it("reducer：新的出牌压制后，之前各家的牌与“不出”标记被清空，只保留最新一手", () => {
+  it("reducer：本圈各家出牌累积展示；新一轮（自由出）清空并只留新的一手", () => {
     const base = makeSnapshot();
     base.lastSeqNo = 10;
     const v = viewFromSnapshot(base);
     const evt = (seqNo: number, kind: string, seatNo: number, payload: unknown): GameEventDto => ({ seqNo, timestampMs: 0, kind: kind as GameEventDto["kind"], seatNo, payload });
-    // 座位 1 出对子
+    // 座位 1 自由出（新一轮起点）
     const r1 = applyEventBatch(v, [evt(11, "PLAYED", 1, { cards: [C(9), C(9, 1)], pattern: { type: "PAIR", mainWeight: 9, length: 2 }, remainingCount: 25, isNewTrick: true })], 1);
     if (r1.kind !== "applied") throw new Error("expected applied");
     expect(r1.view.trick.map((t) => t.seatNo)).toEqual([1]);
@@ -270,12 +287,17 @@ describe("操作按钮与状态机对齐（DECISIONS I41）", () => {
     const r2 = applyEventBatch(r1.view, [evt(12, "PASSED", 2, undefined)], 1);
     if (r2.kind !== "applied") throw new Error("expected applied");
     expect(r2.view.snapshot.table.passedSeats).toEqual([2]);
-    // 座位 3 出更大的对子 → 桌面只剩座位 3 的牌，座位 2 的“不出”清空
+    // 座位 3 压制（同圈）→ 圈内累积 1 和 3 的牌，“不出”仍在
     const r3 = applyEventBatch(r2.view, [evt(13, "PLAYED", 3, { cards: [C(14), C(14, 1)], pattern: { type: "PAIR", mainWeight: 14, length: 2 }, remainingCount: 25 })], 1);
     if (r3.kind !== "applied") throw new Error("expected applied");
-    expect(r3.view.trick.map((t) => t.seatNo)).toEqual([3]);
-    expect(r3.view.snapshot.table.passedSeats).toEqual([]);
+    expect(r3.view.trick.map((t) => t.seatNo)).toEqual([1, 3]);
+    expect(r3.view.snapshot.table.passedSeats).toEqual([2]);
     expect(r3.view.snapshot.table.lastTrickWinnerSeat).toBe(3);
+    // 座位 3 再次自由出（新一圈）→ 上一圈清空，只剩 3 的新一手
+    const r4 = applyEventBatch(r3.view, [evt(14, "PLAYED", 3, { cards: [C(5), C(5, 1)], pattern: { type: "PAIR", mainWeight: 5, length: 2 }, remainingCount: 23, isNewTrick: true })], 1);
+    if (r4.kind !== "applied") throw new Error("expected applied");
+    expect(r4.view.trick.map((t) => t.seatNo)).toEqual([3]);
+    expect(r4.view.snapshot.table.passedSeats).toEqual([]);
   });
 });
 
@@ -615,7 +637,11 @@ describe("结算面板", () => {
     snap.table.turnRemainingMs = 10_000;
     const view = viewFromSnapshot(snap, null, Date.now());
     render(<Table view={view} actions={makeActions()} />);
-    expect(await screen.findByText(/10s/)).toBeInTheDocument();
+    // 倒计时会随时间流逝（10s → 9s…）；中央提示与座位徽标都显示，取任一元素
+    await screen.findAllByText(/^\d+s$/);
+    const values = screen.getAllByText(/^\d+s$/).map((el) => parseInt(el.textContent!.replace("s", ""), 10));
+    expect(values.length).toBeGreaterThan(0);
+    expect(values.every((n) => n <= 10 && n >= 0)).toBe(true);
   });
 
   it("收到 TURN_CHANGED 事件后倒计时重置为服务端给的剩余时间", async () => {
@@ -625,6 +651,9 @@ describe("结算面板", () => {
     const r = applyEventBatch(base, [{ seqNo: 6, timestampMs: 0, kind: "TURN_CHANGED", seatNo: 0, payload: { turnSeq: 2, remainingMs: 15_000, deadlineMs: 1 } }], 1, Date.now());
     if (r.kind !== "applied") throw new Error("expected applied");
     render(<Table view={r.view} actions={makeActions()} />);
-    expect(await screen.findByText(/15s/)).toBeInTheDocument();
+    // TURN_CHANGED 重置为 15s；等待期间最多走几秒，取任一元素断言区间
+    await screen.findAllByText(/^\d+s$/);
+    const values = screen.getAllByText(/^\d+s$/).map((el) => parseInt(el.textContent!.replace("s", ""), 10));
+    expect(values.every((n) => n <= 15 && n > 10)).toBe(true);
   });
 });

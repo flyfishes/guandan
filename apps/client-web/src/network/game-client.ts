@@ -113,6 +113,8 @@ export class GameClient {
   public view: TableView | null = null;
   public userId = "";
   public nickname = "";
+  /** 用户主动退出比赛：断线时不自动重连（区别于网络抖动） */
+  private userExited = false;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private lastEpoch = 0;
   private lastSeqNo = 0;
@@ -142,6 +144,7 @@ export class GameClient {
   // ---------- 连接 ----------
 
   public async connect(): Promise<void> {
+    this.userExited = false;
     await this.gc.connect();
     const token = this.opts.getToken();
     const resp = await this.gc.request(MT.GC_AUTH_REQ, { nickname: this.nickname || "游客", token: token ?? undefined });
@@ -495,6 +498,7 @@ export class GameClient {
   // ---------- 断线 ----------
 
   private handleDisconnect(): void {
+    if (this.userExited) return;
     if (this.reconnecting) return;
     this.reconnecting = true;
     this.stopHeartbeat();
@@ -517,6 +521,17 @@ export class GameClient {
 
   public get isConnected(): boolean {
     return this.gc.connected && (this.pc ? this.pc.connected : true);
+  }
+
+  /** 退出本场比赛：主动断开 GC/PC 连接（服务端把对局座位交给电脑托管）。 */
+  public exitMatch(): void {
+    this.userExited = true;
+    this.stopHeartbeat();
+    this.gc.close();
+    this.pc?.close();
+    this.pc = null;
+    this.view = null;
+    this.emit();
   }
 
   public dispose(): void {

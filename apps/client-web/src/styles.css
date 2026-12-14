@@ -201,52 +201,54 @@ button.ghost {
 .table {
   flex: 1;
   min-height: 0;
+  /* 上（对家）+ 左右（上/下家）合计 50%，我方区域 50%（DECISIONS I64） */
   display: grid;
-  grid-template-rows: auto minmax(120px, 1fr) auto;
+  grid-template-rows: minmax(0, 0.5fr) minmax(0, 0.5fr);
+  grid-template-areas:
+    "top"
+    "me";
   gap: 6px;
-  padding: 8px 10px 6px;
+  padding: 6px 10px 6px;
 }
 .zone {
   min-height: 0;
 }
 .zone-top {
-  display: flex;
-  justify-content: center;
-}
-.zone-middle {
+  grid-area: top;
+  /* 上 + 左右两翼共占 50%：对家在顶部中央，左右两翼挂同层（绝对高度吃满） */
   display: grid;
-  grid-template-columns: minmax(150px, 220px) 1fr minmax(150px, 220px);
-  gap: 10px;
+  grid-template-columns: minmax(110px, 1fr) minmax(120px, 2fr) minmax(110px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
   min-height: 0;
 }
-.side {
+.zone-top .side {
   display: flex;
-  align-items: flex-start;
-  min-width: 0;
+  align-items: stretch;
+  min-height: 0;
 }
-.side-left {
-  justify-content: flex-start;
-}
-.side-right {
-  justify-content: flex-end;
-}
+
 .zone-me {
+  grid-area: me;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  min-height: 0;
 }
 
 /* 座位卡片 */
 .seat {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 6px 8px;
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.28);
   border: 1px solid rgba(255, 255, 255, 0.06);
   min-width: 0;
   max-width: 100%;
+  overflow: hidden;
 }
 .seat-partner {
   min-width: 260px;
@@ -321,8 +323,17 @@ button.ghost {
   align-items: center;
 }
 .seat .played .card {
-  --card-w: 44px;
-  --card-h: 62px;
+  --card-w: 38px;
+  --card-h: 54px;
+}
+@media (max-width: 900px) {
+  .seat .played .card {
+    --card-w: 30px;
+    --card-h: 42px;
+  }
+  .seat .played {
+    min-height: 46px;
+  }
 }
 .seat .played .pass {
   color: var(--muted);
@@ -677,16 +688,6 @@ button.ghost {
     --card-h: 66px;
     --card-overlap: 24px;
   }
-  .zone-middle {
-    grid-template-columns: 110px 1fr 110px;
-  }
-  .seat-left,
-  .seat-right {
-    padding: 6px;
-  }
-  .seat-partner {
-    min-width: 200px;
-  }
   .hand {
     padding-left: 10px;
     min-height: 170px;
@@ -789,5 +790,78 @@ button.ghost {
 }
 .group-toggle:hover {
   background: rgba(255, 215, 90, 0.18);
+}
+
+/* ---------- 手机横屏：整页完整显示，无滚动（DECISIONS I64） ---------- */
+@media (max-width: 950px) and (orientation: landscape) {
+  html,
+  body {
+    overflow: hidden;
+    height: 100%;
+  }
+  .app {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .table {
+    gap: 4px;
+    padding: 4px 8px 4px;
+  }
+  .topbar {
+    padding: 4px 10px;
+  }
+  .topbar h1 {
+    font-size: 15px;
+    margin: 0;
+  }
+  .seat {
+    gap: 2px;
+    padding: 4px 6px;
+  }
+  .seat .name {
+    font-size: 13px;
+  }
+  .seat .meta {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .seat .meta .pill {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+  .seat .played {
+    gap: 2px;
+    min-height: 40px;
+  }
+  .seat .played .card {
+    --card-w: 26px;
+    --card-h: 36px;
+  }
+  .hand {
+    gap: 3px;
+  }
+  .hand .tools button {
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+  .hand .column {
+    padding: 3px 4px 4px;
+  }
+  .hand .card,
+  .me-bar .played .card {
+    --card-w: 42px;
+    --card-h: 58px;
+  }
+  .countdown-badge {
+    font-size: 13px;
+    padding: 1px 8px;
+  }
+  .center .round-info {
+    font-size: 12px;
+  }
+  .turn-hint {
+    font-size: 14px;
+    padding: 3px 10px;
+  }
 }
 
