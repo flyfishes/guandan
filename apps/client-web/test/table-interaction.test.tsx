@@ -283,8 +283,8 @@ describe("操作按钮与状态机对齐（DECISIONS I41）", () => {
     expect(screen.getByTestId("seat-2").querySelectorAll(".card")).toHaveLength(0);
     expect(screen.getByTestId("seat-2").querySelector(".pass")).not.toBeNull();
     expect(screen.getByTestId("seat-3").querySelector(".pass")).not.toBeNull();
-    expect(screen.getByTestId("seat-0").querySelectorAll(".card")).toHaveLength(0);
-    expect(screen.getByTestId("seat-0").querySelector(".pass")).toBeNull();
+    // 本机座位卡已移到状态栏（DECISIONS I72）；本机出的牌显示在中央区
+    expect(screen.queryByTestId("seat-0")).toBeNull();
   });
 
   it("reducer：玩家不要后，隐藏他本圈此前出的牌（区域只显示不要）（DECISIONS I68）", () => {

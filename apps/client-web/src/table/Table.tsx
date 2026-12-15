@@ -269,7 +269,6 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
       {/* ---------- 第四行：左=理牌功能菜单（图标+气泡）| 右=本机牌面（右上角叠加操作图标） ---------- */}
       <div className="zone zone-me">
         <div className="me-side">
-          <SeatView p={me} rel="me" played={null} passed={false} />
           <span className="preview" data-testid="action-preview">{myAction === "play" && preview ? `将出：${PATTERN_LABEL[preview.type] ?? preview.type}` : myAction === "tribute" ? "请选择一张牌进贡" : myAction === "return" ? "请选择一张牌还贡" : " "}</span>
         </div>
 

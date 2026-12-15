@@ -29,6 +29,8 @@ describe("本机提示条居中（DECISIONS I67）", () => {
     expect(parts).toEqual(["me-side", "hand"]);
     const preview = screen.getByTestId("action-preview");
     expect(preview.closest(".me-side")).not.toBeNull();
+    // 本机头像/昵称已移到状态栏（DECISIONS I72）：me-side 不再包含座位卡
+    expect(document.querySelector(".me-side")!.querySelectorAll(".seat").length).toBe(0);
     // 操作按钮叠加在牌面右上（hand-actions）
     expect(screen.getByTestId("controls").closest(".hand")).not.toBeNull();
   });

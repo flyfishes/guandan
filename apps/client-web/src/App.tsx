@@ -6,6 +6,7 @@ import type { ErrorNotify, ViewSnapshot } from "@guandan/protocol";
 import { GameClient } from "./network/game-client.js";
 import { Lobby } from "./pages/Lobby.js";
 import { ReplayList } from "./pages/ReplayList.js";
+import { Avatar } from "./table/Avatar.js";
 import { AccountPanel } from "./pages/AccountPanel.js";
 import { Table } from "./table/Table.js";
 import type { TableView } from "./table/view-reducer.js";
@@ -149,6 +150,11 @@ function TopBar({ view, connected, onHome }: { view: ViewSnapshot | null; connec
           <button className="ghost" onClick={onHome}>
             返回大厅
           </button>
+          {/* 本机玩家：头像 + 昵称（状态栏最右侧，DECISIONS I72） */}
+          <span className="topbar-me" data-testid="topbar-me">
+            <Avatar seed={view.players[view.viewerSeat]?.avatarSeed} size={22} />
+            <b>{view.players[view.viewerSeat]?.nickname}</b>
+          </span>
         </>
       ) : (
         <>

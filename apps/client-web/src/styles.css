@@ -1036,3 +1036,24 @@ button.ghost {
   color: #ff9aa5;
 }
 
+/* ---------- 状态栏右侧的本机玩家（DECISIONS I72） ---------- */
+.topbar-me {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 4px;
+  border-radius: 999px;
+  background: rgba(47, 128, 237, 0.16);
+  border: 1px solid rgba(47, 128, 237, 0.45);
+  font-size: 13px;
+}
+.topbar-me b {
+  color: #dfe9ff;
+}
+@media (max-width: 950px) and (orientation: landscape) {
+  .topbar-me {
+    font-size: 12px;
+    padding: 1px 8px 1px 3px;
+  }
+}
+

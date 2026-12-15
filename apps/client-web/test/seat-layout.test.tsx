@@ -39,10 +39,20 @@ describe("牌桌布局（DECISIONS I64）", () => {
     expect(middleSeats).toEqual(["3", "1"]);
     expect(screen.getByTestId("seat-3").closest(".side-left")).not.toBeNull();
     expect(screen.getByTestId("seat-1").closest(".side-right")).not.toBeNull();
-    // ③ 本机在 zone-me
-    expect(screen.getByTestId("seat-0").closest(".zone-me")).not.toBeNull();
+    // ③ 本机座位卡已移到状态栏（DECISIONS I72）：zone-me 不再包含任何座位卡
+    const meZone = document.querySelector(".zone-me")!;
+    expect(meZone.querySelectorAll(".seat").length).toBe(0);
     // ④ 网格行序：DOM 顺序 = partner → middle → me
     const zones = [...document.querySelector(".table")!.children].map((el) => [...el.classList].find((c) => c.startsWith("zone-")));
     expect(zones).toEqual(["zone-partner", "zone-middle", "zone-me"]);
+  });
+});
+
+import { Avatar } from "../src/table/Avatar.js";
+
+describe("状态栏本机标识（DECISIONS I72）", () => {
+  it("Avatar 组件按 seed 稳定渲染", () => {
+    const { container } = render(<Avatar seed={3} />);
+    expect(container.querySelector(".avatar")).not.toBeNull();
   });
 });
