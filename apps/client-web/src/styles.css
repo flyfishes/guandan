@@ -945,6 +945,7 @@ button.ghost {
   top: 2px;
   right: 8px;
   display: flex;
+  flex-wrap: nowrap;
   gap: 8px;
   z-index: 5;
 }

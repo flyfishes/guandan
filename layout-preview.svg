@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" font-family="sans-serif">
+  <rect width="1280" height="720" fill="#181a22"/>
+  <!-- 第一行 状态栏 -->
+  <rect x="20" y="8" width="1240" height="34" fill="none" stroke="#78c8ff" stroke-width="2"/>
+  <text x="30" y="30" fill="#78c8ff">状态栏：我方/敌方等级 · 主打 · 返回大厅 · [头像 昵称]（最右）</text>
+  <!-- 第二行 对家 -->
+  <rect x="430" y="50" width="420" height="52" fill="none" stroke="#f0c85a" stroke-width="2"/>
+  <text x="440" y="72" fill="#f0c85a">对家信息栏（收窄居中）：</text>
+  <text x="440" y="92" fill="#f0c85a">(头像) 昵称 · 段位 · 剩N张 · AI · 托管 · 名次</text>
+  <!-- 第三行 -->
+  <rect x="20" y="110" width="1240" height="300" fill="none" stroke="#5ac878" stroke-width="2"/>
+  <rect x="26" y="116" width="200" height="288" fill="none" stroke="#5ac878"/>
+  <text x="34" y="138" fill="#5ac878">上家信息栏</text>
+  <text x="34" y="158" fill="#5ac878">(头像) 昵称 · 段位 · 剩张</text>
+  <text x="34" y="176" fill="#5ac878">· AI · 托管 · 名次</text>
+  <text x="34" y="200" fill="#cccccc">“不要”气泡显示在此</text>
+  <rect x="1054" y="116" width="200" height="288" fill="none" stroke="#5ac878"/>
+  <text x="1062" y="138" fill="#5ac878">下家信息栏</text>
+  <text x="1062" y="158" fill="#5ac878">(头像) 昵称 · 段位 · 剩张</text>
+  <!-- 中央出牌区 -->
+  <rect x="236" y="120" width="808" height="280" fill="none" stroke="#888" stroke-dasharray="6 4"/>
+  <text x="246" y="140" fill="#999">中央出牌区（各家出的牌靠各自一侧、横向一行）</text>
+  <!-- 对家的牌（上） -->
+  <g stroke="#ddd" fill="none">
+    <rect x="560" y="150" width="26" height="36"/><rect x="590" y="150" width="26" height="36"/><rect x="620" y="150" width="26" height="36"/><rect x="650" y="150" width="26" height="36"/><rect x="680" y="150" width="26" height="36"/>
+  </g>
+  <text x="730" y="172" fill="#f5c542">12s</text>
+  <!-- 上家的牌（左，横向） -->
+  <g stroke="#ddd" fill="none">
+    <rect x="258" y="215" width="26" height="36"/><rect x="288" y="215" width="26" height="36"/><rect x="318" y="215" width="26" height="36"/><rect x="348" y="215" width="26" height="36"/>
+  </g>
+  <!-- 本机的牌（下，横向） -->
+  <g stroke="#eee" fill="none">
+    <rect x="500" y="330" width="26" height="36"/><rect x="530" y="330" width="26" height="36"/><rect x="560" y="330" width="26" height="36"/><rect x="590" y="330" width="26" height="36"/><rect x="620" y="330" width="26" height="36"/><rect x="650" y="330" width="26" height="36"/>
+  </g>
+  <!-- 下家的牌（右，横向） -->
+  <g stroke="#ddd" fill="none">
+    <rect x="940" y="215" width="26" height="36"/><rect x="970" y="215" width="26" height="36"/><rect x="1000" y="215" width="26" height="36"/><rect x="1030" y="215" width="26" height="36"/>
+  </g>
+  <text x="760" y="352" fill="#f5c542">8s</text>
+  <!-- 第四行 本机区 -->
+  <rect x="20" y="418" width="1240" height="292" fill="none" stroke="#648cf0" stroke-width="2"/>
+  <text x="30" y="440" fill="#648cf0">第四行：本机区（提示条 + 牌面；多余高度全在这里）</text>
+  <text x="30" y="462" fill="#999">提示条（居中）：“将出：对子”</text>
+  <!-- 操作按钮（右上第一排） -->
+  <g>
+    <rect x="880" y="428" width="88" height="36" fill="none" stroke="#ddd"/><text x="892" y="451" fill="#ddd">✋不出</text>
+    <rect x="972" y="428" width="88" height="36" fill="none" stroke="#ddd"/><text x="984" y="451" fill="#ddd">💡提示</text>
+    <rect x="1064" y="428" width="88" height="36" fill="none" stroke="#4d8dff"/><text x="1076" y="451" fill="#ddd">🃏出牌</text>
+    <rect x="1156" y="428" width="88" height="36" fill="none" stroke="#ddd"/><text x="1168" y="451" fill="#ddd">🤖托管</text>
+  </g>
+  <!-- 理牌菜单（右上第二排） -->
+  <g>
+    <rect x="880" y="470" width="52" height="30" fill="none" stroke="#bbb"/><text x="896" y="490" fill="#bbb">⟷</text>
+    <rect x="936" y="470" width="52" height="30" fill="none" stroke="#bbb"/><text x="952" y="490" fill="#bbb">♠♥</text>
+    <rect x="992" y="470" width="52" height="30" fill="none" stroke="#bbb"/><text x="1010" y="490" fill="#bbb">💣</text>
+    <rect x="1048" y="470" width="52" height="30" fill="none" stroke="#bbb"/><text x="1064" y="490" fill="#bbb">✕</text>
+  </g>
+  <text x="1120" y="490" fill="#999">← 均在本机牌面右上角（悬停出气泡）</text>
+  <!-- 手牌 -->
+  <g stroke="#eee" fill="none">
+    <rect x="500" y="600" width="30" height="90"/><rect x="540" y="600" width="30" height="90"/><rect x="580" y="600" width="30" height="90"/><rect x="620" y="600" width="30" height="90"/><rect x="660" y="600" width="30" height="90"/><rect x="700" y="600" width="30" height="90"/><rect x="740" y="600" width="30" height="90"/>
+  </g>
+</svg>
