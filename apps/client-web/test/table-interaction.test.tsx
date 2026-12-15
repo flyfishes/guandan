@@ -167,6 +167,22 @@ describe("牌桌交互", () => {
     expect(screen.queryByTestId("acting-hint")).toBeNull();
   });
 
+  it("轮到某方时隐藏该方前面出的牌（倒计时徽标在中央该方位）（DECISIONS I81）", () => {
+    const pair = [C(9), C(9, 1)];
+    const pat = (cards: CardDto[]) => ({ type: "PAIR", mainWeight: 9, length: cards.length, cards });
+    // 轮到座位 1（下家/右侧）；该方之前出的一对仍在 trick 中
+    const snap = makeSnapshot({ table: { currentTurnSeat: 1, turnSeq: 3, turnDeadlineMs: null, turnRemainingMs: 12_000, lastTrickWinnerSeat: 1, lastTrickPattern: pat(pair), lastPlayed: { seatNo: 1, cards: pair, pattern: pat(pair) }, passedSeats: [] } });
+    const view = { ...viewFromSnapshot(snap, null, Date.now()), trick: [{ seatNo: 1, cards: pair, pattern: pat(pair) }] };
+    render(<Table view={view} actions={makeActions()} />);
+    // 行动方自己的牌隐藏（右侧插槽不渲染）
+    expect(document.querySelector(".play-right")).toBeNull();
+    // 倒计时徽标出现在该方位（右侧）
+    const clock = screen.getByTestId("turn-clock");
+    expect(clock.className).toContain("pos-right");
+    // 其他方位的牌不受影响
+    expect(document.querySelector(".play-top")).toBeNull(); // 对家没出牌
+  });
+
   it("本机功能区：操作按钮在牌面右上、理牌图标在牌面右下（DECISIONS I80）", () => {
     const snap = makeSnapshot({});
     render(<Table view={viewFromSnapshot(snap)} actions={makeActions()} />);
@@ -414,10 +430,10 @@ describe("出牌展示停留与进还贡提示（DECISIONS I46-I48）", () => {
       // 旧牌（座位 1，右侧）仍在展示；对家新牌（顶部）尚未显示
       expect(slotCount(".play-right")).toBe(1);
       expect(slotCount(".play-top")).toBe(0);
-      // +3s：到时间，显示最新一手（对家，顶部）
+      // +3s：到时间，切换为最新一手；轮到对家（座位 2）时其自己的牌被隐藏（DECISIONS I81）
       await act(async () => { vi.advanceTimersByTime(1500); });
       expect(slotCount(".play-right")).toBe(0);
-      expect(slotCount(".play-top")).toBe(2);
+      expect(slotCount(".play-top")).toBe(0);
     } finally {
       vi.useRealTimers();
     }

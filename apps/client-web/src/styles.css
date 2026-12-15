@@ -478,7 +478,8 @@ button.ghost {
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  padding: 56px 10px 8px;
+  /* 右侧为竖排理牌图标预留空间 */
+  padding: 56px 44px 8px 10px;
   justify-content: center;
   position: relative;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.42) 100%);
@@ -487,13 +488,13 @@ button.ghost {
   overflow-y: hidden;
 }
 .hand .tools {
-  /* 理牌快捷图标：本机牌面区域**右下角**（与右上角的出牌类按钮分离，DECISIONS I80） */
+  /* 理牌快捷图标：本机牌面区域**右侧竖排**（DECISIONS I81） */
   position: absolute;
-  right: 8px;
+  right: 6px;
   bottom: 8px;
   display: flex;
-  flex-direction: row;
-  gap: 6px;
+  flex-direction: column;   /* 竖向排列 */
+  gap: 4px;
   justify-content: flex-end;
   z-index: 4;
 }
@@ -716,8 +717,9 @@ button.ghost {
     min-height: 170px;
   }
     .hand .tools {
-    right: 8px;
-    bottom: 6px;
+    right: 4px;
+    bottom: 4px;
+    flex-direction: column;
   }
   .hand .tools button {
     padding: 3px 8px;

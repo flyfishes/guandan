@@ -241,8 +241,12 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
               { cls: "play-left", seat: seatByRel(3), cards: playedOf(seatByRel(3)) },
               { cls: "play-right", seat: seatByRel(1), cards: playedOf(seatByRel(1)) },
             ];
+            const actingSeat = s.table.currentTurnSeat;
             return slots.map((sl) => {
               const passed = s.table.passedSeats.includes(sl.seat.seatNo);
+              // 轮到某方时，隐藏该方前面出的牌（改为只显示其倒计时徽标，DECISIONS I81）
+              const isActing = actingSeat !== null && actingSeat === sl.seat.seatNo && active;
+              if (isActing) return null;
               if (!sl.cards && !passed) return null;
               return (
                 <div key={sl.cls} className={`play-slot ${sl.cls}`} data-testid={`slot-${sl.cls}`}>

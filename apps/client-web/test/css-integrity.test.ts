@@ -38,13 +38,16 @@ describe("styles.css 完整性", () => {
     expect(depth).toBe(0);
   });
 
-  it("本机功能区不重叠：操作按钮右上(top)、理牌图标右下(bottom)", () => {
-    const actions = styles.match(/\.hand-actions\s*\{[^}]*\}/)?.[0] ?? "";
-    const tools = styles.match(/\.hand \.tools\s*\{[^}]*\}/)?.[0] ?? "";
+  it("本机功能区：操作按钮右上(top)、理牌图标右侧竖排(column)", () => {
+    const actions = styles.match(/^\.hand-actions\s*\{[^}]*\}/m)?.[0] ?? "";
+    // 取**顶层**那条（缩进为 0），排除媒体查询内的覆盖
+    const tools = styles.match(/^\.hand \.tools\s*\{[^}]*\}/m)?.[0] ?? "";
     expect(actions).toContain("top:");
     expect(actions).toContain("right:");
-    expect(tools).toContain("bottom:");
+    // 理牌快捷图标：右侧、竖向排列
     expect(tools).toContain("right:");
+    // 注释中带空格，样式声明形如 "flex-direction: column"
+    expect(tools.replace(/\s+/g, " ")).toContain("flex-direction: column");
   });
 
   it("关键选择器位于顶层（不被嵌套进 media 块）", () => {
