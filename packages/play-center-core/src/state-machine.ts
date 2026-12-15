@@ -139,6 +139,24 @@ export class PlayCenterEngine {
     return this.ctx;
   }
 
+  /**
+   * 校正当前回合的倒计时**显示值**（不改变实际超时判定规则）。
+   * 用于 Bot/托管回合：让屏幕上的秒数与 Bot 实际出牌时刻一致（DECISIONS I82）。
+   * 发出带 clockOverride 标记的 TURN_CHANGED，客户端据此覆盖同一回合的倒计时基线。
+   */
+  public overrideTurnClock(turnSeq: number, remainingMs: number): GameEvent[] {
+    if (this.ctx.turnSeq !== turnSeq) return [];
+    this.emit("TURN_CHANGED", this.ctx.currentTurnSeat, {
+      turnSeq,
+      deadlineMs: this.now() + remainingMs,
+      remainingMs,
+      phase: this.ctx.roundState,
+      clockOverride: true,
+    });
+    const events = this.outbox.splice(0, this.outbox.length);
+    return events;
+  }
+
   public getRuleConfig(): RuleConfig {
     return { ...this.rules };
   }

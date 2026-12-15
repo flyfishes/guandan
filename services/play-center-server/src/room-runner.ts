@@ -342,6 +342,10 @@ export class RoomRunner {
       // Bot 或托管：拟人化延迟后行动
       const [lo, hi] = this.botDelay;
       const delay = lo + Math.floor(this.rng() * (hi - lo));
+      // 倒计时同步：Bot 回合的倒计时读数应等于其实际拟人化延迟，
+      // 否则屏幕上的秒数与真实出牌时刻完全不同步（DECISIONS I82）。
+      // 通过补发一条 TURN_CHANGED 覆盖引擎给出的整回合时限。
+      this.overrideTurnClock(turnSeq, delay);
       const handle = this.setTimeoutFn(() => {
         this.timers.delete(`bot-${turnSeq}`);
         const cur = this.engine.getContext();
@@ -383,6 +387,19 @@ export class RoomRunner {
       this.afterStateChange(r2.events);
     }, 0);
     this.timers.set(`bot-${turnSeq}`, { kind: "bot", turnSeq, handle });
+  }
+
+  /**
+   * 校正当前回合的倒计时读数（不改变引擎的 turnDeadlineMs 语义，只影响下发给客户端的显示值）。
+   * 用于 Bot/托管回合：让屏幕上的秒数与 Bot 实际出牌时刻一致（DECISIONS I82）。
+   * 由引擎发出事件以保证 seqNo 连续。
+   */
+  private overrideTurnClock(turnSeq: number, remainingMs: number): void {
+    const events = this.engine.overrideTurnClock(turnSeq, remainingMs);
+    if (events.length === 0) return;
+    const batch = makeBatch(events);
+    const lastSeq = events[events.length - 1]!.seqNo;
+    for (let s = 0; s < 4; s++) this.transport.sendToSeat(s, MT.PC_EVENT_BATCH, batch, lastSeq);
   }
 
   private clearAllTimers(): void {

@@ -239,3 +239,39 @@ describe("hand-utils 理牌", () => {
     expect(canBeatPattern(small, prev)).toBe(false);
   });
 });
+
+describe("倒计时同步（DECISIONS I82）", () => {
+  it("clockOverride 事件覆盖同一回合的倒计时基线（Bot 回合与实际出牌时刻同步）", () => {
+    const base = snapshot();
+    base.lastSeqNo = 10;
+    const v0 = viewFromSnapshot(base);
+    // 新回合：服务端给出 30s（真人默认时限）
+    const r1 = applyEventBatch(v0, [ev(11, "TURN_CHANGED", 1, { turnSeq: 5, remainingMs: 30_000, deadlineMs: 1, phase: "R_PLAYING" })], 1);
+    if (r1.kind !== "applied") throw new Error("expected applied");
+    const v1 = r1.view;
+    expect(v1.turnEndsAtLocal).not.toBeNull();
+    const firstBase = v1.turnEndsAtLocal!;
+    // 同一回合的服务端校正（Bot 实际延迟 2s）：必须覆盖基线
+    const r2 = applyEventBatch(v1, [ev(12, "TURN_CHANGED", 1, { turnSeq: 5, remainingMs: 2_000, deadlineMs: 1, phase: "R_PLAYING", clockOverride: true })], 1);
+    if (r2.kind !== "applied") throw new Error("expected applied");
+    const v2 = r2.view;
+    // 基线被覆盖为“收到时刻 + 2s”，而不是保留 30s
+    expect(v2.turnEndsAtLocal).not.toBe(firstBase);
+    expect(v2.turnEndsAtLocal!).toBeLessThan(firstBase);
+    expect(v2.snapshot.table.turnRemainingMs).toBe(2_000);
+  });
+
+  it("普通重复事件不重置同一回合的倒计时基线", () => {
+    const base = snapshot();
+    base.lastSeqNo = 10;
+    const v0 = viewFromSnapshot(base);
+    const r1 = applyEventBatch(v0, [ev(11, "TURN_CHANGED", 1, { turnSeq: 5, remainingMs: 30_000, deadlineMs: 1, phase: "R_PLAYING" })], 1);
+    if (r1.kind !== "applied") throw new Error("expected applied");
+    const v1 = r1.view;
+    const base1 = v1.turnEndsAtLocal;
+    // 同一回合、无校正标记的重复事件 → 基线不变
+    const r2 = applyEventBatch(v1, [ev(12, "TURN_CHANGED", 1, { turnSeq: 5, remainingMs: 30_000, deadlineMs: 1, phase: "R_PLAYING" })], 1);
+    if (r2.kind !== "applied") throw new Error("expected applied");
+    expect(r2.view.turnEndsAtLocal).toBe(base1);
+  });
+});

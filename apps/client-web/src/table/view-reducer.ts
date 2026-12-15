@@ -196,10 +196,16 @@ function applyOne(view: TableView, ev: GameEventDto, receivedAt: number): TableV
       const t = s.table;
       if (typeof p.turnSeq === "number") t.turnSeq = p.turnSeq;
       if (typeof p.deadlineMs === "number") t.turnDeadlineMs = p.deadlineMs;
-      if (typeof p.remainingMs === "number" && typeof p.turnSeq === "number" && p.turnSeq !== view.snapshot.table.turnSeq) {
-        // 相对倒计时：仅在“新的回合”时以本机收到该事件的时刻为基准；同一回合的重复事件不重置
-        t.turnRemainingMs = p.remainingMs;
-        turnEndsAtLocal = receivedAt + p.remainingMs;
+      if (typeof p.remainingMs === "number" && typeof p.turnSeq === "number") {
+        const isNewTurn = p.turnSeq !== view.snapshot.table.turnSeq;
+        // clockOverride：服务端校正同一回合的倒计时（Bot/托管回合的实际拟人化延迟），
+        // 需覆盖既有基线，保证屏幕秒数与真实出牌时刻同步（DECISIONS I82）
+        const isClockOverride = p.clockOverride === true;
+        if (isNewTurn || isClockOverride) {
+          // 相对倒计时：以本机收到该事件的时刻为基准
+          t.turnRemainingMs = p.remainingMs;
+          turnEndsAtLocal = receivedAt + p.remainingMs;
+        }
       }
       if (seat !== undefined) {
         t.currentTurnSeat = seat;
