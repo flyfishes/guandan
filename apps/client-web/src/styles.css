@@ -881,9 +881,12 @@ button.ghost {
     padding: 2px 7px;
     font-size: 12px;
   }
+  .play-slot {
+    --slot-card-w: 26px;
+    --slot-overlap: 12px;
+  }
   .play-slot .card {
-    --card-w: 28px;
-    --card-h: 40px;
+    --card-h: 38px;
   }
   .turn-clock {
     font-size: 13px;
@@ -1041,14 +1044,18 @@ button.ghost {
 .play-slot {
   position: absolute;
   display: flex;
-  flex-direction: row;   /* 多张牌横向一行（DECISIONS I76） */
-  gap: 4px;
+  flex-direction: row;
   flex-wrap: nowrap;
-  white-space: nowrap;
+  /* 多张牌横向一行；超宽时用负 margin 折叠（如手牌区），不纵向堆叠（DECISIONS I78） */
+  --slot-card-w: 36px;
+  --slot-overlap: 14px;
 }
 .play-slot .card {
-  --card-w: 36px;
-  --card-h: 50px;
+  --card-w: var(--slot-card-w);
+  margin-right: calc(-1 * var(--slot-overlap));
+}
+.play-slot .card:last-child {
+  margin-right: 0;
 }
 .play-bottom {
   bottom: 4px;
