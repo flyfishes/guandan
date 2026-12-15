@@ -216,6 +216,10 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
           <SeatView p={seatByRel(3)} rel="left" compact />
         </div>
         <div className="center">
+          {/* 本机提示栏：浮动在中央区域（我方一侧），不嵌入牌面区（DECISIONS I83） */}
+          <div className="action-preview-float" data-testid="action-preview">
+            {myAction === "play" && preview ? `将出：${PATTERN_LABEL[preview.type] ?? preview.type}` : myAction === "tribute" ? "请选择一张牌进贡" : myAction === "return" ? "请选择一张牌还贡" : ""}
+          </div>
           {/* 进贡 / 还贡阶段：只对“当前需要操作的人”显示倒计时；其他人看到等待提示。
               同时展示进贡关系（谁贡给谁），解决“看不出谁供了谁”的问题（DECISIONS I47）。 */}
           {(phase === "R_TRIBUTE_WAIT" || phase === "R_RETURN_TRIBUTE_WAIT") && (
@@ -281,9 +285,7 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
 
       {/* ---------- 第四行：左=理牌功能菜单（图标+气泡）| 右=本机牌面（右上角叠加操作图标） ---------- */}
       <div className="zone zone-me">
-        <div className="me-side">
-          <span className="preview" data-testid="action-preview">{myAction === "play" && preview ? `将出：${PATTERN_LABEL[preview.type] ?? preview.type}` : myAction === "tribute" ? "请选择一张牌进贡" : myAction === "return" ? "请选择一张牌还贡" : " "}</span>
-        </div>
+        {/* 本机提示栏：浮动在中央出牌区（DECISIONS I83），不占用牌面上方的独立行 */}
 
         <div className="hand" onMouseLeave={() => (dragFrom.current = null)}>
           {/* 操作按钮：图标化叠加在牌面右上侧（DECISIONS I71） */}

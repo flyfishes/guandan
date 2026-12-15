@@ -928,18 +928,22 @@ button.ghost {
 }
 
 /* ---------- 第四行：理牌图标菜单（气泡）+ 操作按钮右上叠加（DECISIONS I71） ---------- */
-.me-side {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 4px;
-}
-.me-side .seat-me {
-  flex: 0 0 auto;
-}
-.me-side .preview {
-  flex: 1;
-  text-align: center;
+/* 本机提示栏：浮动在中央出牌区底部（我方一侧），DECISIONS I83 */
+.action-preview-float {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: rgba(20, 20, 28, 0.72);
+  border: 1px solid rgba(255, 215, 90, 0.28);
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 4;
 }
 .hand-actions {
   position: absolute;

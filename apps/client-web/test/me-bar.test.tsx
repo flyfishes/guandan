@@ -22,16 +22,17 @@ function makeSnapshot(over: Partial<ViewSnapshot> = {}): ViewSnapshot {
 const actions = { playCards: () => {}, pass: () => {}, submitTribute: () => {}, submitReturn: () => {}, toggleHostage: () => {}, startNextRound: () => {}, requestHint: () => {}, setSelection: () => {} };
 
 describe("本机提示条居中（DECISIONS I67）", () => {
-  it("第四行结构：me-side（本机信息+提示条）+ hand（牌面，右上叠加操作图标）（DECISIONS I71）", () => {
+  it("第四行只剩牌面区；提示栏浮动在中央出牌区（DECISIONS I83）", () => {
     render(<Table view={viewFromSnapshot(makeSnapshot())} actions={actions} />);
     const zone = document.querySelector(".zone-me")!;
     const parts = [...zone.children].map((el) => el.className.split(" ")[0]);
-    expect(parts).toEqual(["me-side", "hand"]);
+    // 本机区只有牌面（提示栏已上浮到中央区域）
+    expect(parts).toEqual(["hand"]);
+    // 提示栏在中央出牌区内浮动
     const preview = screen.getByTestId("action-preview");
-    expect(preview.closest(".me-side")).not.toBeNull();
-    // 本机头像/昵称已移到状态栏（DECISIONS I72）：me-side 不再包含座位卡
-    expect(document.querySelector(".me-side")!.querySelectorAll(".seat").length).toBe(0);
-    // 操作按钮叠加在牌面右上（hand-actions）
+    expect(preview.closest(".center")).not.toBeNull();
+    expect(preview.className).toContain("action-preview-float");
+    // 操作按钮仍叠加在牌面右上（hand-actions）
     expect(screen.getByTestId("controls").closest(".hand")).not.toBeNull();
   });
 });
