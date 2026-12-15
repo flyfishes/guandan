@@ -207,13 +207,13 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
     <div className="table" onContextMenu={(e) => e.preventDefault()}>
       {/* ---------- 第二行：对家（独立整行） ---------- */}
       <div className="zone zone-partner">
-        <SeatView p={seatByRel(2)} rel="partner" passed={s.table.passedSeats.includes(seatByRel(2).seatNo)} compact />
+        <SeatView p={seatByRel(2)} rel="partner" compact />
       </div>
 
       {/* ---------- 第三行：左（上家）· 出牌区 · 右（下家） ---------- */}
       <div className="zone zone-middle">
         <div className="side side-left">
-          <SeatView p={seatByRel(3)} rel="left" passed={s.table.passedSeats.includes(seatByRel(3).seatNo)} compact />
+          <SeatView p={seatByRel(3)} rel="left" compact />
         </div>
         <div className="center">
           {/* 进贡 / 还贡阶段：只对“当前需要操作的人”显示倒计时；其他人看到等待提示。
@@ -233,35 +233,26 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
               当前最大：{s.players[s.table.lastTrickWinnerSeat]!.nickname} · {PATTERN_LABEL[s.table.lastTrickPattern?.type ?? ""] ?? ""}
             </div>
           )}
-          {/* 出牌区：四家出的牌按方位靠各自一侧摆放（DECISIONS I73） */}
-          {myPlayed && (
-            <div className="play-slot play-bottom" data-testid="my-played">
-              {myPlayed.map((c) => (
-                <PlayingCard key={c.id} card={c} small />
-              ))}
-            </div>
-          )}
-          {playedOf(seatByRel(2)) && (
-            <div className="play-slot play-top">
-              {playedOf(seatByRel(2))!.map((c) => (
-                <PlayingCard key={c.id} card={c} small />
-              ))}
-            </div>
-          )}
-          {playedOf(seatByRel(3)) && (
-            <div className="play-slot play-left">
-              {playedOf(seatByRel(3))!.map((c) => (
-                <PlayingCard key={c.id} card={c} small />
-              ))}
-            </div>
-          )}
-          {playedOf(seatByRel(1)) && (
-            <div className="play-slot play-right">
-              {playedOf(seatByRel(1))!.map((c) => (
-                <PlayingCard key={c.id} card={c} small />
-              ))}
-            </div>
-          )}
+          {/* 出牌区：四家出的牌按方位靠各自一侧摆放；“不要”也显示在中央区对应方位（DECISIONS I80） */}
+          {(() => {
+            const slots: Array<{ cls: string; seat: PlayerPublicInfo; cards: CardDto[] | null }> = [
+              { cls: "play-bottom", seat: me, cards: myPlayed },
+              { cls: "play-top", seat: seatByRel(2), cards: playedOf(seatByRel(2)) },
+              { cls: "play-left", seat: seatByRel(3), cards: playedOf(seatByRel(3)) },
+              { cls: "play-right", seat: seatByRel(1), cards: playedOf(seatByRel(1)) },
+            ];
+            return slots.map((sl) => {
+              const passed = s.table.passedSeats.includes(sl.seat.seatNo);
+              if (!sl.cards && !passed) return null;
+              return (
+                <div key={sl.cls} className={`play-slot ${sl.cls}`} data-testid={`slot-${sl.cls}`}>
+                  {sl.cards
+                    ? sl.cards.map((c) => <PlayingCard key={c.id} card={c} small />)
+                    : <span className="pass">不要</span>}
+                </div>
+              );
+            });
+          })()}
           {/* 倒计时徽标：出现在当前行动者一侧（在中央区内靠该玩家方位，DECISIONS I73） */}
           {phase === "R_PLAYING" && active && remaining > 0 && (
             <div
@@ -280,7 +271,7 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
           {/* “轮到你出牌”提示已去掉：倒计时徽标出现在我方一侧即表示轮到本机（DECISIONS I73） */}
         </div>
         <div className="side side-right">
-          <SeatView p={seatByRel(1)} rel="right" passed={s.table.passedSeats.includes(seatByRel(1).seatNo)} compact />
+          <SeatView p={seatByRel(1)} rel="right" compact />
         </div>
       </div>
 
@@ -398,12 +389,10 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
 function SeatView({
   p,
   rel,
-  passed,
   compact = false,
 }: {
   p: PlayerPublicInfo;
   rel: string;
-  passed: boolean;
   /** 紧凑模式（上方三个座位） */
   compact?: boolean;
 }) {
@@ -423,10 +412,7 @@ function SeatView({
         {!p.isOnline && !p.isBot && <span className="pill">离线</span>}
         {rankLabel && <span className="pill">{rankLabel}</span>}
       </div>
-      <div className="played">
-        {/* 出牌统一显示在中央出牌区（DECISIONS I74）；此处仅显示“不要”状态 */}
-        {passed ? <span className="pass">不要</span> : null}
-      </div>
+      {/* “不要”气泡已移至中央出牌区（DECISIONS I80），信息栏不显示牌面状态 */}
     </div>
   );
 }

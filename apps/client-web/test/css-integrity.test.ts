@@ -38,6 +38,15 @@ describe("styles.css 完整性", () => {
     expect(depth).toBe(0);
   });
 
+  it("本机功能区不重叠：操作按钮右上(top)、理牌图标右下(bottom)", () => {
+    const actions = styles.match(/\.hand-actions\s*\{[^}]*\}/)?.[0] ?? "";
+    const tools = styles.match(/\.hand \.tools\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(actions).toContain("top:");
+    expect(actions).toContain("right:");
+    expect(tools).toContain("bottom:");
+    expect(tools).toContain("right:");
+  });
+
   it("关键选择器位于顶层（不被嵌套进 media 块）", () => {
     const lines = styles.split("\n");
     /** 返回该选择器**顶层**（缩进为 0）出现的深度；找不到返回 -1 */
@@ -51,7 +60,7 @@ describe("styles.css 完整性", () => {
       return -1;
     };
     // 这些规则必须在任何媒体查询之外，才能在所有屏幕生效
-    for (const sel of [".play-slot {", ".icon-btn {", ".hand-actions {", ".tool-btn {", ".topbar-me {"]) {
+    for (const sel of [".play-slot {", ".icon-btn {", ".hand-actions {", ".tool-btn {", ".topbar-me {", ".hand .tools {"]) {
       const d = depthAt(sel);
       expect(d, `${sel} 不在顶层（被嵌套进 media 块会导致非对应屏幕下失效）；实际 depth=${d}`).toBe(0);
     }

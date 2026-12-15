@@ -122,7 +122,7 @@ location / {
 ## 6. 测试与质量
 
 ```bash
-pnpm test          # 全部单元/集成/E2E 测试（316 个）
+pnpm test          # 全部单元/集成/E2E 测试（318 个）
 pnpm typecheck     # 全部包 TypeScript 类型检查
 pnpm build         # 构建共享包
 pnpm test:e2e      # 仅端到端联调（真实 WebSocket 多客户端）

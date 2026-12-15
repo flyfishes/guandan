@@ -487,14 +487,15 @@ button.ghost {
   overflow-y: hidden;
 }
 .hand .tools {
-  /* 理牌功能：回归本机玩家区域右上方（与操作按钮同侧，上下两排）（DECISIONS I76） */
+  /* 理牌快捷图标：本机牌面区域**右下角**（与右上角的出牌类按钮分离，DECISIONS I80） */
   position: absolute;
   right: 8px;
-  top: 34px;
+  bottom: 8px;
   display: flex;
   flex-direction: row;
   gap: 6px;
   justify-content: flex-end;
+  z-index: 4;
 }
 .hand .tools button {
   padding: 6px 6px;
@@ -716,7 +717,7 @@ button.ghost {
   }
     .hand .tools {
     right: 8px;
-    top: 30px;
+    bottom: 6px;
   }
   .hand .tools button {
     padding: 3px 8px;
@@ -1111,5 +1112,16 @@ button.ghost {
   right: 10px;
   top: 50%;
   transform: translateY(-50%);
+}
+
+/* ---------- 中央出牌区的“不要”气泡（DECISIONS I80） ---------- */
+.play-slot .pass {
+  color: var(--muted);
+  font-style: italic;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 14px;
 }
 

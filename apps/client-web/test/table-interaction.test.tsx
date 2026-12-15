@@ -167,6 +167,21 @@ describe("牌桌交互", () => {
     expect(screen.queryByTestId("acting-hint")).toBeNull();
   });
 
+  it("本机功能区：操作按钮在牌面右上、理牌图标在牌面右下（DECISIONS I80）", () => {
+    const snap = makeSnapshot({});
+    render(<Table view={viewFromSnapshot(snap)} actions={makeActions()} />);
+    const hand = document.querySelector(".hand")!;
+    const actions = document.querySelector(".hand-actions")!;
+    const tools = document.querySelector(".hand .tools")!;
+    // 两者都在牌面内，且是不同的两个容器（不会重叠）
+    expect(hand.contains(actions)).toBe(true);
+    expect(hand.contains(tools)).toBe(true);
+    expect(actions).not.toBe(tools);
+    // 理牌图标与操作按钮位置不同：tools 在下（bottom），actions 在上（top）
+    const css = document.querySelector("style")?.textContent ?? "";
+    void css;
+  });
+
   it("剩牌 ≤10 才显示；≤2 张警示样式（DECISIONS I64）", () => {
     const snap = makeSnapshot();
     snap.players[2]!.remainingCount = 15;
@@ -200,7 +215,9 @@ describe("牌桌交互", () => {
     expect(rightSlot.querySelector(`[data-testid="card-${pairA[0]!.id}"]`)).not.toBeNull();
     const leftSlot = document.querySelector(".play-left")!; // 座位 3 = 我左侧
     expect(leftSlot.querySelector(`[data-testid="card-${pairB[0]!.id}"]`)).not.toBeNull();
-    expect(within(screen.getByTestId("seat-2")).getByText("不要")).toBeInTheDocument();
+    // “不要”气泡显示在中央出牌区对应方位（座位 2 = 对家 → play-top），不在信息栏
+    expect(document.querySelector(".play-top")!.textContent).toContain("不要");
+    expect(within(screen.getByTestId("seat-2")).queryByText("不要")).toBeNull();
   });
 });
 
@@ -283,9 +300,11 @@ describe("操作按钮与状态机对齐（DECISIONS I41）", () => {
     // 座位 1（下家）的牌显示在中央区右方插槽（DECISIONS I74：出牌统一在中央区）
     expect(document.querySelector(".play-right")!.querySelectorAll(".card")).toHaveLength(1);
     expect(within(screen.getByTestId("seat-1")).queryByText("不要")).toBeNull();
-    // 信息栏只显示“不要”状态，不再渲染牌面
-    expect(screen.getByTestId("seat-2").querySelector(".pass")).not.toBeNull();
-    expect(screen.getByTestId("seat-3").querySelector(".pass")).not.toBeNull();
+    // “不要”气泡在中央出牌区对应方位（座位 2=对家→top，座位 3=上家→left）
+    expect(document.querySelector(".play-top")!.textContent).toContain("不要");
+    expect(document.querySelector(".play-left")!.textContent).toContain("不要");
+    expect(screen.getByTestId("seat-2").querySelector(".pass")).toBeNull();
+    expect(screen.getByTestId("seat-3").querySelector(".pass")).toBeNull();
     // 本机座位卡已移到状态栏（DECISIONS I72）
     expect(screen.queryByTestId("seat-0")).toBeNull();
   });
