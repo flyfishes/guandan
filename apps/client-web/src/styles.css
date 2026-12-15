@@ -714,16 +714,12 @@ button.ghost {
     padding-left: 10px;
     min-height: 170px;
   }
-  .hand .tools {
-    position: static;
-    width: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    order: -1;
+    .hand .tools {
+    right: 8px;
+    top: 30px;
   }
   .hand .tools button {
-    padding: 4px 6px;
+    padding: 3px 8px;
   }
 }
 
