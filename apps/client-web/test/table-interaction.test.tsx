@@ -147,9 +147,22 @@ describe("牌桌交互", () => {
     expect(actions.toggleHostage).toHaveBeenCalledWith(false);
   });
 
-  it("电脑玩家标记 🤖 与难度", () => {
+  it("玩家块仅含头像/昵称/剩张数；电脑出牌提示集中到中央区（DECISIONS I70）", () => {
     renderTable(makeSnapshot());
-    expect(screen.getAllByText(/🤖 进阶/)).toHaveLength(3);
+    // 座位卡：昵称与剩张数存在，机器人徽标/红蓝方/出牌中不再在座位卡上
+    expect(screen.getAllByTestId("seat-nick-1").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/🤖 进阶/)).toBeNull();
+    expect(screen.queryByText("蓝方")).toBeNull();
+    expect(screen.queryByText("红方")).toBeNull();
+    expect(screen.queryByText("出牌中")).toBeNull();
+    // 中央区：轮到我时不显示电脑提示
+    expect(screen.queryByTestId("acting-hint")).toBeNull();
+    // 轮到电脑（座位 1）时显示“电脑1 出牌中”与倒计时
+    const snap = makeSnapshot({ table: { currentTurnSeat: 1, turnSeq: 1, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: null, lastTrickPattern: null, lastPlayed: null, passedSeats: [] } });
+    const v = viewFromSnapshot(snap);
+    render(<Table view={v} actions={makeActions()} />);
+    expect(screen.getByTestId("acting-hint")).toHaveTextContent("玩家1");
+    expect(screen.getByTestId("acting-hint")).toHaveTextContent("出牌中");
   });
 
   it("剩牌 ≤10 才显示；≤2 张警示样式（DECISIONS I64）", () => {

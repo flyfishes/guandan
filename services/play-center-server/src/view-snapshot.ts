@@ -29,6 +29,13 @@ export function toRuleConfigDto(r: RuleConfig): RuleConfigDto {
   return { passAFailLimit: r.passAFailLimit, turnTimeoutMs: r.turnTimeoutMs, tributeTimeoutMs: r.tributeTimeoutMs };
 }
 
+/** 由 userId 稳定派生 0~7 的头像种子（无真实头像存储时的预置头像选择） */
+function avatarSeedOf(userId: string): number {
+  let h = 0;
+  for (let i = 0; i < userId.length; i++) h = (h * 31 + userId.charCodeAt(i)) >>> 0;
+  return h % 8;
+}
+
 /** 构建某个座位视角的脱敏快照 */
 export function buildViewSnapshot(ctx: MatchContext, viewerSeat: number, ruleConfig: RuleConfig): ViewSnapshot {
   const players: PlayerPublicInfo[] = [0, 1, 2, 3].map((s) => {
@@ -37,6 +44,7 @@ export function buildViewSnapshot(ctx: MatchContext, viewerSeat: number, ruleCon
       seatNo: s,
       userId: m.userId,
       nickname: m.nickname,
+      avatarSeed: avatarSeedOf(m.userId),
       team: m.team,
       isBot: m.isBot,
       botDifficulty: m.isBot ? m.botDifficulty : undefined,

@@ -3,6 +3,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CardDto, PlayerPublicInfo, ViewSnapshot } from "@guandan/protocol";
+import { Avatar } from "./Avatar.js";
 import { canBeatPattern } from "@guandan/play-center-core";
 import { PlayingCard } from "./PlayingCard.js";
 import type { TableView, TrickPlay } from "./view-reducer.js";
@@ -205,13 +206,13 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
     <div className="table" onContextMenu={(e) => e.preventDefault()}>
       {/* ---------- 第二行：对家（独立整行） ---------- */}
       <div className="zone zone-partner">
-        <SeatView p={seatByRel(2)} rel="partner" isTurn={s.table.currentTurnSeat === seatByRel(2).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(2))} passed={s.table.passedSeats.includes(seatByRel(2).seatNo)} countdown={remaining} showCountdown={s.table.currentTurnSeat === seatByRel(2).seatNo} compact />
+        <SeatView p={seatByRel(2)} rel="partner" played={playedOf(seatByRel(2))} passed={s.table.passedSeats.includes(seatByRel(2).seatNo)} compact />
       </div>
 
       {/* ---------- 第三行：左（上家）· 出牌区 · 右（下家） ---------- */}
       <div className="zone zone-middle">
         <div className="side side-left">
-          <SeatView p={seatByRel(3)} rel="left" isTurn={s.table.currentTurnSeat === seatByRel(3).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(3))} passed={s.table.passedSeats.includes(seatByRel(3).seatNo)} countdown={remaining} showCountdown={s.table.currentTurnSeat === seatByRel(3).seatNo} compact />
+          <SeatView p={seatByRel(3)} rel="left" played={playedOf(seatByRel(3))} passed={s.table.passedSeats.includes(seatByRel(3).seatNo)} compact />
         </div>
         <div className="center">
           {/* 进贡 / 还贡阶段：只对“当前需要操作的人”显示倒计时；其他人看到等待提示。
@@ -231,6 +232,14 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
               当前最大：{s.players[s.table.lastTrickWinnerSeat]!.nickname} · {PATTERN_LABEL[s.table.lastTrickPattern?.type ?? ""] ?? ""}
             </div>
           )}
+          {/* 动态提示集中区：轮到电脑玩家时，这里显示“××出牌中 + 倒计时”（本机自己的提示见下方 turn-hint，DECISIONS I70） */}
+          {phase === "R_PLAYING" && !isMyTurn && active && (
+            <div className="turn-hint" data-testid="acting-hint">
+              <Avatar seed={s.players[s.table.currentTurnSeat]?.avatarSeed} size={22} />
+              <b>{s.players[s.table.currentTurnSeat]?.nickname}</b> 出牌中
+              {remaining > 0 && <span className="countdown">{remaining}s</span>}
+            </div>
+          )}
           {phase === "R_ROUND_OVER" && s.roundState.settlement && <SettlementPanel s={s} onStartNext={() => actions.startNextRound()} />}
           {s.matchInfo.matchState === "MATCH_ENDED" && (
             <div className="banner">
@@ -244,14 +253,14 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
           )}
         </div>
         <div className="side side-right">
-          <SeatView p={seatByRel(1)} rel="right" isTurn={s.table.currentTurnSeat === seatByRel(1).seatNo && s.matchInfo.matchState === "MATCH_ACTIVE"} played={playedOf(seatByRel(1))} passed={s.table.passedSeats.includes(seatByRel(1).seatNo)} countdown={remaining} showCountdown={s.table.currentTurnSeat === seatByRel(1).seatNo} compact />
+          <SeatView p={seatByRel(1)} rel="right" played={playedOf(seatByRel(1))} passed={s.table.passedSeats.includes(seatByRel(1).seatNo)} compact />
         </div>
       </div>
 
       {/* ---------- 下：整个宽度为我方区域（操作栏 + 纵列手牌） ---------- */}
       <div className="zone zone-me">
         <div className="me-bar">
-          <SeatView p={me} rel="me" isTurn={isMyTurn} played={myPlayed} passed={s.table.passedSeats.includes(me.seatNo)} countdown={remaining} showCountdown={isMyTurn} />
+          <SeatView p={me} rel="me" played={myPlayed} passed={s.table.passedSeats.includes(me.seatNo)} />
           <span className="preview" data-testid="action-preview">{myAction === "play" && preview ? `将出：${PATTERN_LABEL[preview.type] ?? preview.type}` : myAction === "tribute" ? "请选择一张牌进贡" : myAction === "return" ? "请选择一张牌还贡" : " "}</span>
           <div className="controls" data-testid="controls">
             {canPass && (
@@ -358,50 +367,26 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
 function SeatView({
   p,
   rel,
-  isTurn,
   played,
   passed,
-  countdown,
-  showCountdown,
   compact = false,
 }: {
   p: PlayerPublicInfo;
   rel: string;
-  isTurn: boolean;
   played: CardDto[] | null;
   passed: boolean;
-  /** 轮流显示的倒计时秒数（仅当前行动者显示，DECISIONS I64） */
-  countdown: number;
-  showCountdown: boolean;
   /** 紧凑模式（上方三个座位） */
   compact?: boolean;
 }) {
   // 剩牌数只在 ≤10 张时显示（DECISIONS I64）；0 张（出完）不显示
   const showRemaining = p.remainingCount > 0 && p.remainingCount <= 10;
   const lowHand = p.remainingCount <= 2;
-  const rank = p.finishedRank ? `${["头游", "二游", "三游", "末游"][p.finishedRank - 1]}` : null;
   return (
     <div className={`seat seat-${rel} ${compact ? "compact" : ""}`} data-seat={p.seatNo} data-testid={`seat-${p.seatNo}`}>
       <div className="name">
+        <Avatar seed={p.avatarSeed} />
         <span className="nick" data-testid={`seat-nick-${p.seatNo}`}>{p.nickname}</span>
-        {p.isBot && (
-          <span className="pill" title="电脑玩家">
-            🤖 {p.botDifficulty === "EASY" ? "初级" : p.botDifficulty === "MASTER" ? "大师" : "进阶"}
-          </span>
-        )}
-        {p.isHostage && <span className="pill">托管中</span>}
-        {!p.isOnline && !p.isBot && <span className="pill">离线</span>}
-        {rank && <span className="pill">{rank}</span>}
-        {showCountdown && isTurn && countdown > 0 && (
-          <span className={`countdown-badge ${countdown <= 5 ? "urgent" : ""}`} data-testid={`countdown-${p.seatNo}`}>
-            {countdown}s
-          </span>
-        )}
-      </div>
-      <div className="meta">
-        {showRemaining && <span className={`pill ${lowHand ? "warn" : ""}`}>剩 {p.remainingCount} 张</span>}
-        <span className={`pill team team-${p.team}`}>{p.team === 0 ? "蓝方" : "红方"}</span>
-        {isTurn && <span className="pill turn">出牌中</span>}
+        {showRemaining && <span className={`pill ${lowHand ? "warn" : ""}`} data-testid={`remaining-${p.seatNo}`}>剩 {p.remainingCount} 张</span>}
       </div>
       <div className="played">
         {played ? played.map((c) => <PlayingCard key={c.id} card={c} small />) : passed ? <span className="pass">不要</span> : null}
