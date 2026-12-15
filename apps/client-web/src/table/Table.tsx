@@ -225,7 +225,10 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
           {(phase === "R_TRIBUTE_WAIT" || phase === "R_RETURN_TRIBUTE_WAIT") && (
             <TributeBanner s={s} myAction={myAction} remaining={remaining} actingNickname={s.players[view.actingSeat ?? s.table.currentTurnSeat]?.nickname ?? ""} />
           )}
-          {phase === "R_PLAYING" && s.roundState.tribute.mode === "ANTI_TRIBUTE" && <div className="banner jiefeng">抗贡成功！头游先出</div>}
+          {/* 抗贡提示：头游出牌后自动消失（此时本圈已有人出牌，DECISIONS I85） */}
+          {phase === "R_PLAYING" && s.roundState.tribute.mode === "ANTI_TRIBUTE" && view.trick.length === 0 && (
+            <div className="banner jiefeng">抗贡成功！头游先出</div>
+          )}
           {phase === "R_PLAYING" && (
             <div className="round-info">
               第 <b>{s.matchInfo.roundNo}</b> 局 · 打 <b className="level">{s.matchInfo.levelRank >= 14 ? "A" : s.matchInfo.levelRank}</b>

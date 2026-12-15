@@ -146,15 +146,23 @@ button.ghost {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* 状态栏改为浮动：不再占据文档流高度（DECISIONS I85） */
+  position: relative;
 }
+/* 浮动状态栏：覆盖在对家行上方，半透明毛玻璃 */
 .topbar {
-  height: 48px;
-  flex: 0 0 48px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 0 14px;
-  background: var(--panel);
+  background: rgba(16, 18, 24, 0.78);
+  backdrop-filter: blur(6px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .topbar .score {
@@ -201,16 +209,19 @@ button.ghost {
 .table {
   flex: 1;
   min-height: 0;
+  /* 顶部为浮动状态栏预留空间（与其高度一致） */
+  padding-top: 44px;
   /* 五行布局（DECISIONS I66）：状态栏在最外层；
      第 2 行 对家（独立）| 第 3 行 左右玩家+中央出牌区 | 第 4 行 本机信息 | 第 5 行 本机手牌 */
   display: grid;
   /* 三行：对家 | 左右+出牌区 | 本机牌面（吃掉全部剩余高度，底部不留空白，DECISIONS I84） */
   grid-template-rows:
     auto                                       /* 对家：内容自适应 */
-    minmax(96px, 0.85fr)                       /* 左右 + 出牌区 */
-    minmax(150px, 2.4fr);                      /* 本机牌面（弹性主体，撑到底）*/
+    minmax(150px, 1fr)                         /* 左右 + 出牌区（最小高度加大）*/
+    minmax(140px, 2fr);                        /* 本机牌面（弹性主体，撑到底）*/
   gap: 4px;
-  padding: 4px 10px 6px;
+  /* 顶部为浮动状态栏预留空间（与其高度一致，DECISIONS I85） */
+  padding: 44px 10px 6px;
 }
 .zone {
   min-height: 0;
@@ -616,7 +627,8 @@ button.ghost {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding: 24px;
+  /* 顶部为浮动状态栏预留空间（DECISIONS I85） */
+  padding: 60px 24px 24px;
 }
 .lobby h1 {
   margin: 0;
@@ -827,10 +839,10 @@ button.ghost {
   .table {
     grid-template-rows:
       minmax(36px, auto)
-      minmax(64px, 0.85fr)
-      minmax(92px, 2.4fr);
+      minmax(110px, 1fr)
+      minmax(90px, 2fr);
     gap: 3px;
-    padding: 3px 8px 4px;
+    padding: 40px 8px 4px;
   }
   .zone-middle .played,
   .seat .played {

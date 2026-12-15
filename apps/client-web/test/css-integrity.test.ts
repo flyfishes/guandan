@@ -38,10 +38,18 @@ describe("styles.css 完整性", () => {
     expect(depth).toBe(0);
   });
 
+  it("状态栏为浮动定位（absolute），不再占据文档流高度", () => {
+    const topbar = styles.match(/^\.topbar\s*\{[^}]*\}/m)?.[0] ?? "";
+    expect(topbar.replace(/\s+/g, " ")).toContain("position: absolute");
+    expect(topbar).not.toContain("flex:0 0");
+  });
+
   it("牌桌网格为三行（对家/出牌区/本机牌面），底部不留空行", () => {
     const table = styles.match(/^\.table\s*\{[^}]*\}/m)?.[0] ?? "";
     const rows = (table.match(/minmax\([^)]*\)|auto/g) ?? []).length;
     expect(rows, "table 网格应为三行").toBe(3);
+    // 中间行（出牌区）最小高度 ≥150px
+    expect(table).toContain("minmax(150px");
   });
 
   it("理牌图标气泡右对齐展开（避免超出容器产生水平滚动条）", () => {

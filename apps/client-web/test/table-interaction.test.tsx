@@ -183,6 +183,19 @@ describe("牌桌交互", () => {
     expect(document.querySelector(".play-top")).toBeNull(); // 对家没出牌
   });
 
+  it("抗贡提示：头游出牌后自动消失（DECISIONS I85）", () => {
+    const pair = [C(9), C(9, 1)];
+    const pat = (cards: CardDto[]) => ({ type: "PAIR", mainWeight: 9, length: cards.length, cards });
+    const snap = makeSnapshot({ roundState: { ...makeSnapshot().roundState, tribute: { mode: "ANTI_TRIBUTE", pendingGivers: [], pendingReceivers: [], eligibleTributeIds: [], eligibleReturnIds: [], isReturnFallback: false, targets: {} } } });
+    // 头游尚未出牌 → 显示抗贡提示
+    const v0 = { ...viewFromSnapshot(snap), trick: [] };
+    const { rerender } = render(<Table view={v0} actions={makeActions()} />);
+    expect(screen.getByText("抗贡成功！头游先出")).toBeInTheDocument();
+    // 头游出牌后 → 提示消失
+    rerender(<Table view={{ ...v0, trick: [{ seatNo: 2, cards: pair, pattern: pat(pair) }] }} actions={makeActions()} />);
+    expect(screen.queryByText("抗贡成功！头游先出")).toBeNull();
+  });
+
   it("本机功能区：操作按钮在牌面右上、理牌图标在牌面右下（DECISIONS I80）", () => {
     const snap = makeSnapshot({});
     render(<Table view={viewFromSnapshot(snap)} actions={makeActions()} />);
