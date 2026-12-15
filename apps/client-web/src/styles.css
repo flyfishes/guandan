@@ -886,7 +886,7 @@ button.ghost {
     --slot-overlap: 12px;
   }
   .play-slot .card {
-    --card-h: 38px;
+    --card-h: calc(var(--slot-card-w) * 1.4);
   }
   .turn-clock {
     font-size: 13px;
@@ -895,9 +895,7 @@ button.ghost {
   .hand .column {
     padding: 3px 4px 4px;
   }
-  .hand .card,
-  /* 已废弃（me-bar 不再渲染牌面）
-.me-bar .played .card {
+  .hand .card {
     --card-w: 42px;
     --card-h: 58px;
   }
@@ -1053,6 +1051,7 @@ button.ghost {
 }
 .play-slot .card {
   --card-w: var(--slot-card-w);
+  --card-h: calc(var(--slot-card-w) * 1.4);   /* 牌面高度随宽度联动，避免细长条（DECISIONS I79） */
   margin-right: calc(-1 * var(--slot-overlap));
 }
 .play-slot .card:last-child {

@@ -1,0 +1,59 @@
+/**
+ * CSS 完整性守卫（DECISIONS I79）：
+ * 一次未闭合的注释/花括号会让后续整段规则被解析器吞掉（表现为“样式完全不生效”）。
+ * 本测试在 CI 中静态校验 styles.css 的结构与关键选择器的顶层可见性。
+ */
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const styles = readFileSync(resolve(here, "../src/styles.css"), "utf8");
+
+/** 去掉注释后的 CSS */
+function stripComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
+describe("styles.css 完整性", () => {
+  it("注释成对闭合", () => {
+    const opens = (styles.match(/\/\*/g) ?? []).length;
+    const closes = (styles.match(/\*\//g) ?? []).length;
+    expect(opens).toBe(closes);
+  });
+
+  it("花括号平衡（否则后续规则被静默吞掉）", () => {
+    const body = stripComments(styles);
+    expect((body.match(/\{/g) ?? []).length).toBe((body.match(/\}/g) ?? []).length);
+  });
+
+  it("每个 @media 块都正确闭合", () => {
+    const lines = styles.split("\n");
+    let depth = 0;
+    for (const l of lines) {
+      depth += l.split("{").length - 1 - (l.split("}").length - 1);
+      expect(depth, `CSS 结构在行附近失衡: ${l.slice(0, 60)}`).toBeGreaterThanOrEqual(0);
+    }
+    expect(depth).toBe(0);
+  });
+
+  it("关键选择器位于顶层（不被嵌套进 media 块）", () => {
+    const lines = styles.split("\n");
+    /** 返回该选择器**顶层**（缩进为 0）出现的深度；找不到返回 -1 */
+    const depthAt = (needle: string): number => {
+      let depth = 0;
+      for (const l of lines) {
+        // 顶层规则：行首无缩进且以选择器开头
+        if (l.startsWith(needle)) return depth;
+        depth += (l.match(/\{/g) ?? []).length - (l.match(/\}/g) ?? []).length;
+      }
+      return -1;
+    };
+    // 这些规则必须在任何媒体查询之外，才能在所有屏幕生效
+    for (const sel of [".play-slot {", ".icon-btn {", ".hand-actions {", ".tool-btn {", ".topbar-me {"]) {
+      const d = depthAt(sel);
+      expect(d, `${sel} 不在顶层（被嵌套进 media 块会导致非对应屏幕下失效）；实际 depth=${d}`).toBe(0);
+    }
+  });
+});
