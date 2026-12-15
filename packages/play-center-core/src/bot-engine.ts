@@ -1,14 +1,22 @@
 /**
  * AI 模拟玩家（Bot）决策引擎。对应 doc/Algorithm.md 第四节。
  * 三档难度：
- *  - EASY  ：有牌即跟，优先出小牌，不配合队友
- *  - MEDIUM：不顶队友（队友出大牌时顺牌），控制炸弹使用
- *  - MASTER：在 MEDIUM 基础上增加记牌器、送牌与残局冲刺
+ *  - EASY  ：有牌即跟，优先出小牌，不配合队友（保留随机性）
+ *  - MEDIUM：不顶队友、队友剩牌少时送牌、上下家剩牌决策表、炸弹控制
+ *  - MASTER：在 MEDIUM 基础上使用记牌器（绝对大单判断）与更精细的残局判断
+ *
+ * 决策输入统一为 BotObservation（公开信息 + 自己手牌，DECISIONS I88）。
  */
 import type { Card, HandPattern, MatchContext, PatternType } from "./types.js";
 import { evaluateHand, getTypePriority, isBomb } from "./evaluator.js";
-import { enumerateLegalMoves, rankHints, type RankedMove } from "./moves.js";
+import { enumerateLegalMoves, type RankedMove } from "./moves.js";
 import { getEligibleReturnCards, getEligibleTributeCards } from "./tribute.js";
+import { observeForBot, type BotObservation } from "./bot-observation.js";
+import { evaluateSituation, type Situation } from "./bot-situation.js";
+export { observeForBot } from "./bot-observation.js";
+export type { BotObservation, BotSeatView } from "./bot-observation.js";
+export { evaluateSituation, buildUnseenCounter } from "./bot-situation.js";
+export type { Situation, GamePhase } from "./bot-situation.js";
 
 export interface BotDecision {
   isPass: boolean;
@@ -221,25 +229,8 @@ const STEEL_PLATE_SEQS_LOCAL: ReadonlyArray<readonly number[]> = [
   [13, 14], [12, 13], [11, 12], [10, 11], [9, 10], [8, 9], [7, 8], [6, 7], [5, 6], [4, 5], [3, 4], [2, 3], [14, 2],
 ];
 
-// ---------------- 记牌器（MASTER） ----------------
 
-/**
- * 记牌器：按权重 2..17 统计“我看不到的牌”的数量（扣除已出明牌与自己手牌）。
- */
-export function buildUnseenCounter(played: readonly Card[], myHand: readonly Card[], levelRank: number): number[] {
-  const total = new Array<number>(18).fill(0);
-  // 两副牌各点数张数
-  for (let rank = 2; rank <= 14; rank++) {
-    const w = rank === levelRank ? 15 : rank;
-    total[w]! += 8;
-  }
-  total[16]! += 2; // 小王
-  total[17]! += 2; // 大王
-  for (const c of [...played, ...myHand]) total[c.weight]! -= 1;
-  return total;
-}
-
-// ---------------- 决策入口 ----------------
+// ---------------- 进还贡 ----------------
 
 /** 进贡：从合法最大牌中优先选不破坏炸弹/同花顺的那张 */
 export function decideTribute(hand: readonly Card[], levelRank: number): Card {
@@ -272,136 +263,386 @@ export function decideReturn(hand: readonly Card[], levelRank: number): Card {
   return best;
 }
 
+// ---------------- 出牌/过牌决策 ----------------
+
 export interface BotPlayContext {
   ctx: MatchContext;
-  /** 本局已出的明牌（用于 MASTER 记牌） */
-  playedCards: readonly Card[];
+  /** 本局已出的明牌（保持旧调用兼容；实际从 ctx.playedCards 读取） */
+  playedCards?: readonly Card[];
   rng: () => number;
+  /** 可选：直接提供观察对象（测试专用，验证只依赖公开信息） */
+  observation?: BotObservation;
 }
 
-/** 出牌/过牌决策 */
-export function decidePlay(seatNo: number, p: BotPlayContext): BotDecision {
-  const { ctx, playedCards, rng } = p;
-  const hand = ctx.hands[seatNo] ?? [];
-  if (hand.length === 0) return { isPass: true, cardIds: [] };
-  const meta = ctx.seatMeta[seatNo]!;
-  const myTeam = meta.team;
-  const levelRank = ctx.levelRank;
+/** 跟牌时允许的手牌结构损失上限（低于此值才在不紧迫时选择过牌） */
+const PASS_DELTA_LIMIT = -12;
+/** 领牌时炸弹的附加惩罚（不轻易主动炸） */
+const BOMB_LEAD_PENALTY = 80;
 
-  const winnerSeat = ctx.lastTrickWinnerSeat;
-  const isFreeLead = winnerSeat === null || winnerSeat === seatNo;
-  const prev = isFreeLead ? null : ctx.lastTrickPattern;
+function removeCardsFrom(hand: readonly Card[], cards: readonly Card[]): Card[] {
+  const ids = new Set(cards.map((c) => c.id));
+  return hand.filter((c) => !ids.has(c.id));
+}
 
-  // 跟牌：队友的大牌不顶
-  if (!isFreeLead && winnerSeat !== null && ctx.seatMeta[winnerSeat]!.team === myTeam) {
-    const partnerLeft = ctx.hands[winnerSeat]!.length;
-    if (meta.botDifficulty === "EASY") {
-      if (rng() < 0.5) return { isPass: true, cardIds: [] };
+function toDecision(move: { cards: readonly Card[] }): BotDecision {
+  return { isPass: false, cardIds: move.cards.map((c) => c.id) };
+}
+
+const PASS_DECISION: BotDecision = { isPass: true, cardIds: [] };
+
+function byMainWeightAsc(a: RankedMove, b: RankedMove): number {
+  return a.pattern.mainWeight - b.pattern.mainWeight || a.cards.length - b.cards.length;
+}
+
+function byMainWeightDesc(a: RankedMove, b: RankedMove): number {
+  return b.pattern.mainWeight - a.pattern.mainWeight || a.cards.length - b.cards.length;
+}
+
+/** 与拆解结果对应的合法候选（牌 id 集合相同） */
+function matchGroupMove(group: DecomposedGroup, moves: readonly RankedMove[]): RankedMove | null {
+  const key = (cards: readonly Card[]): string =>
+    cards
+      .map((c) => c.id)
+      .sort((a, b) => a - b)
+      .join(",");
+  const want = key(group.cards);
+  return moves.find((m) => key(m.cards) === want) ?? null;
+}
+
+/** 同 (牌型, 权重, 张数) 的候选只保留一个代表（优先不含逢人配的变体） */
+function dedupeMoves(moves: readonly RankedMove[]): RankedMove[] {
+  const best = new Map<string, RankedMove>();
+  for (const m of moves) {
+    const key = `${m.pattern.type}:${m.pattern.mainWeight}:${m.pattern.length}`;
+    const wilds = m.cards.filter((c) => c.isWild).length;
+    const prev = best.get(key);
+    if (!prev) {
+      best.set(key, m);
     } else {
-      const partnerWeight = ctx.lastTrickPattern?.mainWeight ?? 0;
-      if (partnerWeight >= 13 || partnerLeft <= 5 || !isBomb(ctx.lastTrickPattern?.type ?? "INVALID") && partnerWeight >= 11) {
-        return { isPass: true, cardIds: [] };
-      }
-      // 队友出小牌：有顺牌需求时用中等牌接
-      const moves = enumerateLegalMoves(hand, prev, levelRank);
-      const nonBomb = moves.filter((m) => !m.isBomb);
-      if (nonBomb.length === 0) return { isPass: true, cardIds: [] };
-      const mid = nonBomb[Math.min(nonBomb.length - 1, Math.floor(nonBomb.length / 2))];
-      return { isPass: false, cardIds: mid!.cards.map((c) => c.id) };
+      const prevWilds = prev.cards.filter((c) => c.isWild).length;
+      if (wilds < prevWilds) best.set(key, m);
     }
+  }
+  return [...best.values()];
+}
+
+/** 炸弹：优先等级低、张数少、权重小的 */
+function pickSmallestBomb(bombs: readonly RankedMove[]): RankedMove {
+  return [...bombs].sort(
+    (a, b) =>
+      getTypePriority(a.pattern.type) - getTypePriority(b.pattern.type) ||
+      a.pattern.length - b.pattern.length ||
+      a.pattern.mainWeight - b.pattern.mainWeight,
+  )[0]!;
+}
+
+/**
+ * MASTER 记牌器：该单张/对子/三张是否无法被更大的同牌型压住
+ * （需要检查所有更高权重：是否存在足够的未见牌组成更大的同类牌型）。
+ */
+function isUnbeatableType(sit: Situation, move: RankedMove): boolean {
+  const need = move.pattern.type === "SINGLE" ? 1 : move.pattern.type === "PAIR" ? 2 : move.pattern.type === "TRIPLE" ? 3 : 0;
+  if (need === 0) return false;
+  for (let w = move.pattern.mainWeight + 1; w <= 17; w++) {
+    if ((sit.unseen[w] ?? 0) >= need) return false;
+  }
+  return true;
+}
+
+/**
+ * 对手剩牌少时，领牌应规避的牌型（避免对手一手走完）：
+ *  - 对手剩 1 张 → 不出单张（否则对方可直接接单走掉）
+ *  - 对手剩 2 张 → 不出对子
+ *  - 对手剩 3 张 → 不出三张
+ * 上下家都按同一规则检查（两者都是对手）。
+ */
+function dangerousTypes(sit: Situation): Set<string> {
+  const types = new Set<string>();
+  for (const remaining of [sit.nextRemaining, sit.prevRemaining]) {
+    if (remaining === 1) types.add("SINGLE");
+    else if (remaining === 2) types.add("PAIR");
+    else if (remaining === 3) types.add("TRIPLE");
+  }
+  return types;
+}
+
+/** 给队友送牌时优先尝试的牌型（按队友剩牌数与最近出牌信号） */
+function feedTypes(obs: BotObservation, sit: Situation): string[] {
+  if (sit.partnerFinished || sit.partnerRemaining <= 0 || sit.partnerRemaining > 3) return [];
+  const partner = obs.seats.find((s) => s.seatNo === sit.partnerSeat);
+  const n = sit.partnerRemaining;
+  if (n === 1) return ["SINGLE"];
+  const pref: string[] = [];
+  if (partner?.lastPlayedType) pref.push(partner.lastPlayedType);
+  if (n === 2) pref.push("PAIR", "SINGLE");
+  else pref.push("TRIPLE", "PAIR", "SINGLE");
+  // 去重
+  return [...new Set(pref)];
+}
+
+/** 领牌送队友：选能出的最小同牌型（不能拆炸弹） */
+function pickFeedMove(obs: BotObservation, sit: Situation, moves: readonly RankedMove[]): RankedMove | null {
+  for (const type of feedTypes(obs, sit)) {
+    const candidates = moves.filter(
+      (m) => !m.isBomb && m.pattern.type === type && m.cards.length <= sit.partnerRemaining,
+    );
+    if (candidates.length > 0) {
+      return [...candidates].sort(byMainWeightAsc)[0]!;
+    }
+  }
+  return null;
+}
+
+/**
+ * 跟队友的牌：
+ *  - 队友用炸弹拿牌权 / 队友出的牌很大（≥Q）/ 队友剩 ≤4 张 → 不顶，过牌；
+ *  - 队友出小牌且跟牌后手牌结构不变差时，可顺牌（用最合适的非炸弹接）。
+ */
+function followPartner(
+  obs: BotObservation,
+  sit: Situation,
+  moves: readonly RankedMove[],
+  rng: () => number,
+): BotDecision {
+  const prev = obs.lastTrickPattern!;
+  if (obs.difficulty === "EASY") {
+    if (rng() < 0.5) return PASS_DECISION;
+    const unique = dedupeMoves(moves);
+    const nonBomb = unique.filter((m) => !m.isBomb);
+    return toDecision([...(nonBomb.length > 0 ? nonBomb : unique)].sort(byMainWeightAsc)[0]!);
+  }
+
+  if (isBomb(prev.type) || prev.mainWeight >= 12 || sit.partnerRemaining <= 4) return PASS_DECISION;
+
+  const before = evaluateHandScore(obs.hand, obs.levelRank);
+  let best: { move: RankedMove; delta: number } | null = null;
+  for (const m of dedupeMoves(moves)) {
+    if (m.isBomb) continue;
+    const after = removeCardsFrom(obs.hand, m.cards);
+    const delta = evaluateHandScore(after, obs.levelRank) - before;
+    if (delta < 0) continue; // 拆牌/损失结构就不接
+    if (
+      !best ||
+      delta > best.delta ||
+      (delta === best.delta && m.pattern.mainWeight < best.move.pattern.mainWeight)
+    ) {
+      best = { move: m, delta };
+    }
+  }
+  return best ? toDecision(best.move) : PASS_DECISION;
+}
+
+/** 炸弹使用判断（防乱炸） */
+function shouldBomb(obs: BotObservation, sit: Situation, prev: HandPattern, bombs: readonly RankedMove[], rng: () => number): boolean {
+  if (obs.difficulty === "EASY") return rng() < 0.5;
+  // 炸完后自己只剩 ≤1 组 → 可收尾
+  for (const b of bombs) {
+    const after = removeCardsFrom(obs.hand, b.cards);
+    if (decomposeHand(after, obs.levelRank).length <= 1) return true;
+  }
+  // 对手剩 ≤4 张：必须阻止其走掉
+  if (sit.opponentMinRemaining <= 4) return true;
+  // 对手打出长牌型（顺子/钢板/三连对/三带二），队友可能接不住
+  if (getTypePriority(prev.type) === 2 && prev.length >= 5) return true;
+  // MASTER：若无更大单张/对子可压且炸弹等级低，可谨慎使用一次…（保守：默认不炸，保留给收尾）
+  return false;
+}
+
+/**
+ * 跟对手的牌：
+ *  - 对手剩 ≤2 张：紧急，用最大非炸弹压制；无则炸弹；
+ *  - 常规：按“跟牌后手牌结构变化 - 高牌消耗”选最优非炸弹；
+ *  - 结构损失过大（不紧迫）则过牌；必要时用炸弹（见 shouldBomb）。
+ */
+function followOpponent(obs: BotObservation, sit: Situation, moves: readonly RankedMove[], rng: () => number): BotDecision {
+  const prev = obs.lastTrickPattern!;
+  const uniqueMoves = dedupeMoves(moves);
+  const nonBomb = uniqueMoves.filter((m) => !m.isBomb);
+  const bombs = uniqueMoves.filter((m) => m.isBomb);
+  const difficulty = obs.difficulty;
+
+  if (difficulty === "EASY") {
+    if (nonBomb.length > 0) return toDecision([...nonBomb].sort(byMainWeightAsc)[0]!);
+    if (bombs.length > 0 && rng() < 0.5) return toDecision(pickSmallestBomb(bombs));
+    return PASS_DECISION;
+  }
+
+  const emergency = sit.opponentMinRemaining <= 2;
+  const pressure = sit.opponentMinRemaining <= 4;
+
+  if (emergency) {
+    if (nonBomb.length > 0) return toDecision([...nonBomb].sort(byMainWeightDesc)[0]!);
+    if (bombs.length > 0) return toDecision(pickSmallestBomb(bombs));
+    return PASS_DECISION;
+  }
+
+  const before = evaluateHandScore(obs.hand, obs.levelRank);
+  let best: { move: RankedMove; delta: number; score: number } | null = null;
+  for (const m of nonBomb) {
+    const after = removeCardsFrom(obs.hand, m.cards);
+    const delta = evaluateHandScore(after, obs.levelRank) - before;
+    // 保留大牌：消耗权重越高越扣分；压力下反过来优先大牌压制
+    const weightCost = difficulty === "MASTER" ? 0.5 : 0.15;
+    let score = delta - m.pattern.mainWeight * weightCost + (pressure ? m.pattern.mainWeight * 0.6 : 0);
+    if (!best || score > best.score) best = { move: m, delta, score };
+  }
+
+  if (best && (pressure || best.delta >= PASS_DELTA_LIMIT)) {
+    return toDecision(best.move);
+  }
+
+  // 非炸弹都不划算（或没有非炸弹）：符合条件才炸
+  if (bombs.length > 0 && shouldBomb(obs, sit, prev, bombs, rng)) {
+    return toDecision(pickSmallestBomb(bombs));
+  }
+  return PASS_DECISION;
+}
+
+/** 领牌（自由出牌） */
+function leadDecision(
+  obs: BotObservation,
+  sit: Situation,
+  groups: readonly DecomposedGroup[],
+  moves: readonly RankedMove[],
+): BotDecision {
+  const hand = obs.hand;
+  const levelRank = obs.levelRank;
+  const difficulty = obs.difficulty;
+
+  // EASY：只看手牌，不做局面判断与配合
+  if (difficulty === "EASY") {
+    if (groups.length <= 2) {
+      const smallest = [...groups].sort((a, b) => a.mainWeight - b.mainWeight)[0]!;
+      const m = matchGroupMove(smallest, moves);
+      if (m) return toDecision(m);
+    }
+    const nonBombGroups = groups
+      .filter((g) => !isBomb(g.type as PatternType))
+      .sort((a, b) => a.mainWeight - b.mainWeight);
+    for (const g of nonBombGroups) {
+      const m = matchGroupMove(g, moves);
+      if (m) return toDecision(m);
+    }
+    const nonBomb = moves.filter((m) => !m.isBomb);
+    return toDecision((nonBomb.length > 0 ? nonBomb : moves)[0]!);
+  }
+
+  // 残局冲刺：拆解后 ≤ 2 组
+  if (groups.length <= 2) {
+    if (difficulty === "MASTER" && groups.length === 2) {
+      // MASTER 记牌器：若其中一组是“场上无人能压”的绝对安全牌组，
+      // 先出它以保证牌权，再出最后一组直接走完；否则仍先出小牌。
+      for (const g of groups) {
+        const gm = matchGroupMove(g, moves);
+        if (gm && isUnbeatableType(sit, gm)) return toDecision(gm);
+      }
+    }
+    const smallest = [...groups].sort((a, b) => a.mainWeight - b.mainWeight)[0]!;
+    const m = matchGroupMove(smallest, moves);
+    if (m) return toDecision(m);
+  }
+
+  // 与对家配合：队友剩 1~3 张且比对手更接近走完 → 送队友需要的牌型（MEDIUM/MASTER）
+  if (
+    !sit.partnerFinished &&
+    sit.partnerRemaining > 0 &&
+    sit.partnerRemaining <= 3 &&
+    sit.partnerRemaining < sit.opponentMinRemaining
+  ) {
+    const feed = pickFeedMove(obs, sit, moves);
+    if (feed) return toDecision(feed);
+  }
+
+  // 候选 = 拆解出的完整牌组（少量、且不拆牌）；若分组在合法枚举里找不到（逢人配等）则跳过。
+  const groupMoves: RankedMove[] = [];
+  const seen = new Set<string>();
+  for (const g of groups) {
+    const m = matchGroupMove(g, moves);
+    if (!m) continue;
+    const key = m.cards.map((c) => c.id).sort((a, b) => a - b).join(",");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    groupMoves.push(m);
+  }
+  const base: readonly RankedMove[] = groupMoves.length > 0 ? groupMoves : dedupeMoves(moves);
+
+  // 上下家剩牌卡位：规避“对手可能一手走完”的牌型
+  const avoid = dangerousTypes(sit);
+  const isAvoided = (m: RankedMove): boolean => {
+    if (!avoid.has(m.pattern.type)) return false;
+    // MASTER：用记牌器确认该牌型无法被更大的同类压住时，可安全出（不会让报单/报双对手走掉）
+    if (difficulty === "MASTER" && isUnbeatableType(sit, m)) return false;
+    return true;
+  };
+  let candidates: readonly RankedMove[] = base.filter((m) => !isAvoided(m));
+  if (candidates.length === 0) {
+    // 全被规避：若对手报单导致只能出单张，被迫出最大的单张（最难被接走）
+    const singles = base.filter((m) => m.pattern.type === "SINGLE");
+    if (singles.length > 0 && singles.length === base.length) {
+      return toDecision([...singles].sort((a, b) => b.pattern.mainWeight - a.pattern.mainWeight)[0]!);
+    }
+    candidates = base;
+  }
+
+  const feedPref = feedTypes(obs, sit)[0];
+  const before = evaluateHandScore(hand, levelRank);
+  let best: { move: RankedMove; score: number } | null = null;
+  for (const m of candidates) {
+    const after = removeCardsFrom(hand, m.cards);
+    let score = evaluateHandScore(after, levelRank) - before;
+    if (m.isBomb) score -= BOMB_LEAD_PENALTY;
+    // 尽量出小牌、保留大牌（MASTER 更重视保留大牌）
+    score -= m.pattern.mainWeight * (difficulty === "MASTER" ? 0.5 : 0.15);
+    if (isAvoided(m)) {
+      // 被迫出危险牌型：单张尽量出大的（更难被接走），其它牌型仍偏好小牌
+      if (m.pattern.type === "SINGLE") score += m.pattern.mainWeight * 0.6;
+      score -= 120;
+    }
+    // 队友送牌：队友需要的牌型加分（即使先送牌规则未触发，也让同型牌优先）
+    if (feedPref && m.pattern.type === feedPref && !m.isBomb && m.cards.length <= sit.partnerRemaining) {
+      score += 30;
+    }
+    // 对家已头游：我方目标是二游 → 尽快走牌，倾向一次多出
+    if (sit.partnerRank === 1) score += m.cards.length * 1.5;
+    if (!best || score > best.score) best = { move: m, score };
+  }
+  return best ? toDecision(best.move) : PASS_DECISION;
+}
+
+/** 出牌/过牌决策（兼容旧入口，内部先抽取公开信息观察对象） */
+export function decidePlay(seatNo: number, p: BotPlayContext): BotDecision {
+  const obs = p.observation ?? observeForBot(p.ctx, seatNo);
+  return decidePlayFromObservation(obs, p.rng);
+}
+
+/**
+ * 纯函数决策入口：只接收 BotObservation（公开信息 + 自己手牌）与随机源。
+ * 供引擎调用与防作弊测试使用——不读取任何对手手牌内容。
+ */
+export function decidePlayFromObservation(obs: BotObservation, rng: () => number): BotDecision {
+  const hand = obs.hand;
+  if (hand.length === 0) return PASS_DECISION;
+  const sit = evaluateSituation(obs);
+  const levelRank = obs.levelRank;
+  const prev = obs.lastTrickPattern;
+
+  // 自由领牌
+  if (sit.isFreeLead || !prev) {
+    const moves = enumerateLegalMoves(hand, null, levelRank);
+    if (moves.length === 0) return PASS_DECISION;
+    const whole = moves.find((m) => m.cards.length === hand.length);
+    if (whole) return toDecision(whole);
+    return leadDecision(obs, sit, decomposeHand(hand, levelRank), moves);
   }
 
   const moves = enumerateLegalMoves(hand, prev, levelRank);
-  if (moves.length === 0) return { isPass: true, cardIds: [] };
+  if (moves.length === 0) return PASS_DECISION;
 
-  // ---------- 跟对手牌 ----------
-  if (!isFreeLead && prev) {
-    const nonBomb = moves.filter((m) => !m.isBomb);
-    const opponentMinCards = Math.min(
-      ...Object.values(ctx.seatMeta)
-        .filter((m) => m.team !== myTeam)
-        .map((m) => ctx.hands[m.seatNo]!.length),
-    );
-    if (nonBomb.length > 0) {
-      // 对手只剩 ≤ 4 张时用大牌压制
-      if (meta.botDifficulty !== "EASY" && opponentMinCards <= 4) {
-        return { isPass: false, cardIds: nonBomb[nonBomb.length - 1]!.cards.map((c) => c.id) };
-      }
-      // 智能选择：在能压制的常规牌型里，优先不拆自己已有组合的那一手
-      const ranked = rankHints(nonBomb, hand, prev);
-      const pick = ranked[0]!;
-      // MEDIUM/MASTER：评估拆牌代价，若跟牌会显著破坏手牌则放弃
-      if (meta.botDifficulty !== "EASY") {
-        const after = hand.filter((c) => !pick.cards.some((x) => x.id === c.id));
-        const cost = evaluateHandScore(hand, levelRank) - evaluateHandScore(after, levelRank);
-        const before = evaluateHandScore(hand, levelRank);
-        if (cost > before * 0.35 && opponentMinCards > 6) return { isPass: true, cardIds: [] };
-      }
-      return { isPass: false, cardIds: pick.cards.map((c) => c.id) };
-    }
-    // 只有炸弹能管：满足阈值才炸
-    const bomb = moves[0]!;
-    const after = hand.filter((c) => !bomb.cards.some((x) => x.id === c.id));
-    const canFinishSoon = decomposeHand(after, levelRank).length <= 1;
-    const shouldBomb =
-      meta.botDifficulty === "EASY"
-        ? rng() < 0.5
-        : canFinishSoon || opponentMinCards <= 4 || (getTypePriority(prev.type) === 2 && prev.length >= 5);
-    if (!shouldBomb) return { isPass: true, cardIds: [] };
-    return { isPass: false, cardIds: bomb.cards.map((c) => c.id) };
-  }
+  // 能一手走完就直接出（任何难度）
+  const whole = moves.find((m) => m.cards.length === hand.length);
+  if (whole) return toDecision(whole);
 
-  // ---------- 自由领牌 ----------
-  return leadMove(seatNo, hand, levelRank, meta.botDifficulty, myTeam, ctx, moves, playedCards);
-}
-
-function leadMove(
-  seatNo: number,
-  hand: readonly Card[],
-  levelRank: number,
-  difficulty: string,
-  myTeam: 0 | 1,
-  ctx: MatchContext,
-  moves: RankedMove[],
-  playedCards: readonly Card[],
-): BotDecision {
-  const groups = decomposeHand(hand, levelRank);
-
-  // 残局冲刺：≤ 2 组即可出完
-  if (groups.length <= 2) {
-    const sorted = [...groups].sort((a, b) => a.mainWeight - b.mainWeight);
-    return { isPass: false, cardIds: sorted[0]!.cards.map((c) => c.id) };
-  }
-
-  // MASTER：队友剩牌少时送牌
-  if (difficulty === "MASTER") {
-    const partner = (seatNo + 2) % 4;
-    const partnerLeft = ctx.hands[partner]!.length;
-    const partnerActive = !ctx.finishedOrder.includes(partner) && partnerLeft > 0;
-    if (partnerActive && partnerLeft <= 3) {
-      const partnerLastType = ctx.lastPlayedTypeBySeat?.[partner];
-      const wantType = partnerLastType ?? (partnerLeft === 1 ? "SINGLE" : partnerLeft === 2 ? "PAIR" : "TRIPLE");
-      const feed = moves.filter((m) => !m.isBomb && m.pattern.type === wantType && m.cards.length <= partnerLeft);
-      if (feed.length > 0) return { isPass: false, cardIds: feed[0]!.cards.map((c) => c.id) };
-    }
-  }
-
-  // 常规领牌：从拆解结果中选权重最低的非炸弹组合；优先出孤立单张/小对
-  const nonBombGroups = groups.filter((g) => !isBomb(g.type as PatternType));
-  const candidate = nonBombGroups
-    .filter((g) => g.type !== "SINGLE" || g.cards.length === 1)
-    .sort((a, b) => a.mainWeight - b.mainWeight)[0];
-  if (candidate) {
-    // 若该组在合法枚举中存在（防止拆解与评估不一致），直接使用；否则退回枚举结果
-    const ids = candidate.cards.map((c) => c.id).sort((a, b) => a - b).join(",");
-    const found = moves.find((m) => m.cards.map((c) => c.id).sort((x, y) => x - y).join(",") === ids);
-    if (found) return { isPass: false, cardIds: found.cards.map((c) => c.id) };
-  }
-
-  // 记牌器：大王出完后小王即最大（仅影响心理，不改变逻辑，此处保留接口）
-  void buildUnseenCounter(playedCards, hand, levelRank);
-
-  const nonBomb = moves.filter((m) => !m.isBomb);
-  const pick = (nonBomb.length > 0 ? nonBomb : moves)[0]!;
-  return { isPass: false, cardIds: pick.cards.map((c) => c.id) };
+  if (sit.followingPartner) return followPartner(obs, sit, moves, rng);
+  if (sit.followingOpponent) return followOpponent(obs, sit, moves, rng);
+  return PASS_DECISION;
 }

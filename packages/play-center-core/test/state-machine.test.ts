@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PlayCenterEngine, RejectCode } from "../src/state-machine.js";
 import type { Card, HandPattern, MatchContext, SeatConfig } from "../src/types.js";
 import { getEligibleReturnCards } from "../src/tribute.js";
+import { enumerateLegalMoves } from "../src/moves.js";
 
 /** 4 个全 Bot 的引擎（确定性 RNG） */
 function bots(rules: Record<string, unknown> = {}): PlayCenterEngine {
@@ -865,9 +866,19 @@ describe("超时后等待时间递减（DECISIONS I52）", () => {
       }
       if (s.currentTurnSeat === 0 && s.roundState === "R_PLAYING") {
         expect(Math.round((s.turnDeadlineMs! - 0) / 1000)).toBe(13);
-        // 人工出牌 → 计数归零
+        // 人工操作（合法出牌或过牌）→ 计数归零
         s = e.getSnapshot();
-        e.dispatch({ type: "EVT_PLAY_CARDS", seatNo: 0, cardIds: [s.hands[0]![0]!.id], turnSeq: s.turnSeq });
+        const legal = enumerateLegalMoves(s.hands[0]!, s.lastTrickPattern, s.levelRank);
+        if (legal.length > 0) {
+          e.dispatch({
+            type: "EVT_PLAY_CARDS",
+            seatNo: 0,
+            cardIds: legal[0]!.cards.map((c) => c.id),
+            turnSeq: s.turnSeq,
+          });
+        } else {
+          e.dispatch({ type: "EVT_PASS_TURN", seatNo: 0, turnSeq: s.turnSeq });
+        }
         expect(e.getSnapshot().seatMeta[0]!.timeoutCount).toBe(0);
         // 再轮到 0 时恢复 30s
         guard = 0;

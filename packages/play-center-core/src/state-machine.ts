@@ -28,7 +28,7 @@ import { DEFAULT_RULE_CONFIG } from "./types.js";
 import { canBeatPattern, evaluateHand } from "./evaluator.js";
 import { createDeck, createRng } from "./deck.js";
 import { assignDoubleTributeTargets, firstLeaderAfterTribute, getEligibleReturnCards, getEligibleTributeCards, isAntiTribute } from "./tribute.js";
-import { decidePlay, decideReturn, decideTribute } from "./bot-engine.js";
+import { decidePlayFromObservation, decideReturn, decideTribute, observeForBot } from "./bot-engine.js";
 
 export { DEFAULT_RULE_CONFIG };
 
@@ -667,7 +667,9 @@ export class PlayCenterEngine {
     }
     if (this.ctx.roundState === "R_PLAYING") {
       if (targetSeat !== this.ctx.currentTurnSeat) return this.reject("NOT_YOUR_TURN", "尚未轮到该 AI 出牌");
-      const decision = decidePlay(targetSeat, { ctx: this.ctx, playedCards: this.ctx.playedCards, rng: this.rng });
+      // 只把公开信息观察对象交给 AI（防作弊的结构性约束，DECISIONS I88）
+      const observation = observeForBot(this.ctx, targetSeat);
+      const decision = decidePlayFromObservation(observation, this.rng);
       return decision.isPass
         ? this.handlePlayingEvent({ type: "EVT_PASS_TURN", seatNo: targetSeat, turnSeq: this.ctx.turnSeq }, byTimeout)
         : this.handlePlayingEvent({ type: "EVT_PLAY_CARDS", seatNo: targetSeat, cardIds: decision.cardIds, turnSeq: this.ctx.turnSeq }, byTimeout);
