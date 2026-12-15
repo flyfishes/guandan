@@ -478,7 +478,7 @@ button.ghost {
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  padding: 22px 10px 8px;
+  padding: 56px 10px 8px;
   justify-content: center;
   position: relative;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.42) 100%);
@@ -487,15 +487,14 @@ button.ghost {
   overflow-y: hidden;
 }
 .hand .tools {
+  /* 理牌功能：回归本机玩家区域右上方（与操作按钮同侧，上下两排）（DECISIONS I76） */
   position: absolute;
-  left: 10px;
-  top: 8px;
-  bottom: 8px;
-  width: 98px;
+  right: 8px;
+  top: 34px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 6px;
-  justify-content: center;
+  justify-content: flex-end;
 }
 .hand .tools button {
   padding: 6px 6px;
@@ -944,7 +943,7 @@ button.ghost {
 }
 .hand-actions {
   position: absolute;
-  top: -6px;
+  top: 2px;
   right: 8px;
   display: flex;
   gap: 8px;
@@ -1046,9 +1045,10 @@ button.ghost {
 .play-slot {
   position: absolute;
   display: flex;
+  flex-direction: row;   /* 多张牌横向一行（DECISIONS I76） */
   gap: 4px;
-  flex-wrap: wrap;
-  max-width: 46%;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 .play-slot .card {
   --card-w: 36px;
@@ -1070,11 +1070,13 @@ button.ghost {
   left: 6px;
   top: 50%;
   transform: translateY(-50%);
+  max-width: calc(50% - 12px);
 }
 .play-right {
   right: 6px;
   top: 50%;
   transform: translateY(-50%);
+  max-width: calc(50% - 12px);
 }
 .turn-clock {
   position: absolute;
