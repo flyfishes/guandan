@@ -45,6 +45,7 @@ export function buildViewSnapshot(ctx: MatchContext, viewerSeat: number, ruleCon
       userId: m.userId,
       nickname: m.nickname,
       avatarSeed: avatarSeedOf(m.userId),
+      rankTier: m.rankTier ?? null,
       team: m.team,
       isBot: m.isBot,
       botDifficulty: m.isBot ? m.botDifficulty : undefined,

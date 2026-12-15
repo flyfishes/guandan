@@ -100,7 +100,7 @@ export function createApp(options: CreateServerOptions = {}): RunningServer {
           matchId,
           roomId: params.roomId,
           roomKind: params.roomKind,
-          seats: params.seats.map((s) => ({ userId: s.userId, nickname: s.nickname, isBot: s.isBot, difficulty: s.botDifficulty })),
+          seats: params.seats.map((s) => ({ userId: s.userId, nickname: s.nickname, isBot: s.isBot, difficulty: s.botDifficulty, rankTier: s.rankTier })),
           ruleConfig: params.ruleConfig,
           epoch: 1,
           botDelayMs: botDelay,

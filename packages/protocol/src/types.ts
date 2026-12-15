@@ -506,6 +506,8 @@ export interface PlayerPublicInfo {
   nickname: string;
   /** 头像标识（0~7，由服务端按 userId 稳定派生；客户端据此渲染预置头像） */
   avatarSeed?: number;
+  /** 个人段位（仅排位局有数据；休闲局 null） */
+  rankTier?: "BRONZE" | "SILVER" | "GOLD" | "PLATINUM" | "DIAMOND" | "MASTER" | "GRANDMASTER" | null;
   team: 0 | 1;
   isBot: boolean;
   botDifficulty?: "EASY" | "MEDIUM" | "MASTER";

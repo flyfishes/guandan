@@ -88,6 +88,7 @@ export class PlayCenterEngine {
         isHostage: cfg.isBot,
         timeoutCount: 0,
         isOnline: true,
+        rankTier: cfg.rankTier ?? null,
       };
     }
     const seed = Math.floor(Math.random() * 2 ** 31);

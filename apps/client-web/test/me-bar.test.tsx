@@ -22,16 +22,14 @@ function makeSnapshot(over: Partial<ViewSnapshot> = {}): ViewSnapshot {
 const actions = { playCards: () => {}, pass: () => {}, submitTribute: () => {}, submitReturn: () => {}, toggleHostage: () => {}, startNextRound: () => {}, requestHint: () => {}, setSelection: () => {} };
 
 describe("本机提示条居中（DECISIONS I67）", () => {
-  it("preview 在 me-bar 三段网格的中列（左侧=座位、右侧=按钮组）", () => {
+  it("第四行结构：me-side（本机信息+提示条）+ hand（牌面，右上叠加操作图标）（DECISIONS I71）", () => {
     render(<Table view={viewFromSnapshot(makeSnapshot())} actions={actions} />);
-    const bar = document.querySelector(".me-bar")!;
-    // 三段网格：座位（居中，与对家行上下对称）| 提示条（独立中列）| 按钮组
-    const cols = [...bar.children].map((el) => el.className.split(" ")[0]);
-    expect(cols).toEqual(["seat", "preview", "controls"]);
-    // 三列网格由 CSS 生效（1fr auto 1fr）；jsdom 不解析样式，这里仅固化 DOM 顺序
-    // 提示条在第二列（中列）
+    const zone = document.querySelector(".zone-me")!;
+    const parts = [...zone.children].map((el) => el.className.split(" ")[0]);
+    expect(parts).toEqual(["me-side", "hand"]);
     const preview = screen.getByTestId("action-preview");
-    expect(preview.previousElementSibling?.classList.contains("seat")).toBe(true);
-    expect(preview.nextElementSibling?.classList.contains("controls")).toBe(true);
+    expect(preview.closest(".me-side")).not.toBeNull();
+    // 操作按钮叠加在牌面右上（hand-actions）
+    expect(screen.getByTestId("controls").closest(".hand")).not.toBeNull();
   });
 });

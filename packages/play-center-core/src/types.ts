@@ -72,6 +72,8 @@ export interface SeatMeta {
   isHostage: boolean;
   timeoutCount: number;
   isOnline: boolean;
+  /** 个人段位（仅排位局；供快照展示） */
+  rankTier?: "BRONZE" | "SILVER" | "GOLD" | "PLATINUM" | "DIAMOND" | "MASTER" | "GRANDMASTER" | null;
 }
 
 export interface TributeTask {
@@ -217,4 +219,6 @@ export interface SeatConfig {
   nickname?: string;
   isBot: boolean;
   difficulty?: BotDifficulty;
+  /** 个人段位（仅排位局；休闲局 null/undefined） */
+  rankTier?: "BRONZE" | "SILVER" | "GOLD" | "PLATINUM" | "DIAMOND" | "MASTER" | "GRANDMASTER" | null;
 }

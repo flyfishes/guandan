@@ -883,8 +883,23 @@ button.ghost {
     gap: 3px;
   }
   .hand .tools button {
-    padding: 3px 10px;
+    padding: 3px 8px;
     font-size: 12px;
+  }
+  .icon-btn {
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+  .icon-btn .ico {
+    font-size: 13px;
+  }
+  .tool-btn {
+    padding: 2px 7px;
+    font-size: 12px;
+  }
+  .my-played-center .card {
+    --card-w: 34px;
+    --card-h: 48px;
   }
   .hand .column {
     padding: 3px 4px 4px;
@@ -929,5 +944,95 @@ button.ghost {
   color: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   flex: 0 0 auto;
+}
+
+/* ---------- 第四行：理牌图标菜单（气泡）+ 操作按钮右上叠加（DECISIONS I71） ---------- */
+.me-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+.me-side .seat-me {
+  flex: 0 0 auto;
+}
+.me-side .preview {
+  flex: 1;
+  text-align: center;
+}
+.hand-actions {
+  position: absolute;
+  top: -6px;
+  right: 8px;
+  display: flex;
+  gap: 8px;
+  z-index: 5;
+}
+.icon-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(20, 20, 28, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #eee;
+  font-size: 11px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  min-width: 0;
+}
+.icon-btn .ico {
+  font-size: 16px;
+  line-height: 1.1;
+}
+.icon-btn.primary {
+  background: linear-gradient(180deg, #3d8bfd, #2f6fd8);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.icon-btn.danger {
+  background: linear-gradient(180deg, #d7263d, #a11a2c);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+.icon-btn:disabled {
+  opacity: 0.45;
+}
+.tool-btn {
+  position: relative;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ddd;
+  font-size: 14px;
+}
+.tool-btn:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(15, 15, 22, 0.95);
+  color: var(--gold);
+  font-size: 11px;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+.my-played-center {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  align-items: center;
+}
+.pill.tier {
+  background: rgba(255, 215, 90, 0.15);
+  color: var(--gold);
+}
+.pill.hostage {
+  background: rgba(215, 38, 61, 0.22);
+  color: #ff9aa5;
 }
 

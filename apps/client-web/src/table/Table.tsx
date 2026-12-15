@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CardDto, PlayerPublicInfo, ViewSnapshot } from "@guandan/protocol";
 import { Avatar } from "./Avatar.js";
+import { TIER_NAMES } from "../pages/tier-names.js";
 import { canBeatPattern } from "@guandan/play-center-core";
 import { PlayingCard } from "./PlayingCard.js";
 import type { TableView, TrickPlay } from "./view-reducer.js";
@@ -232,7 +233,15 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
               当前最大：{s.players[s.table.lastTrickWinnerSeat]!.nickname} · {PATTERN_LABEL[s.table.lastTrickPattern?.type ?? ""] ?? ""}
             </div>
           )}
-          {/* 动态提示集中区：轮到电脑玩家时，这里显示“××出牌中 + 倒计时”（本机自己的提示见下方 turn-hint，DECISIONS I70） */}
+          {/* 出牌区：本机刚出的牌（居中显示，靠近我方一侧） */}
+          {myPlayed && (
+            <div className="my-played-center" data-testid="my-played">
+              {myPlayed.map((c) => (
+                <PlayingCard key={c.id} card={c} />
+              ))}
+            </div>
+          )}
+          {/* 动态提示集中区：轮到电脑玩家时，这里显示“××出牌中 + 倒计时”；倒计时/不要按方位靠近各家 */}
           {phase === "R_PLAYING" && !isMyTurn && active && (
             <div className="turn-hint" data-testid="acting-hint">
               <Avatar seed={s.players[s.table.currentTurnSeat]?.avatarSeed} size={22} />
@@ -257,42 +266,47 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
         </div>
       </div>
 
-      {/* ---------- 下：整个宽度为我方区域（操作栏 + 纵列手牌） ---------- */}
+      {/* ---------- 第四行：左=理牌功能菜单（图标+气泡）| 右=本机牌面（右上角叠加操作图标） ---------- */}
       <div className="zone zone-me">
-        <div className="me-bar">
-          <SeatView p={me} rel="me" played={myPlayed} passed={s.table.passedSeats.includes(me.seatNo)} />
+        <div className="me-side">
+          <SeatView p={me} rel="me" played={null} passed={false} />
           <span className="preview" data-testid="action-preview">{myAction === "play" && preview ? `将出：${PATTERN_LABEL[preview.type] ?? preview.type}` : myAction === "tribute" ? "请选择一张牌进贡" : myAction === "return" ? "请选择一张牌还贡" : " "}</span>
-          <div className="controls" data-testid="controls">
-            {canPass && (
-              <button className="ghost" disabled={view.pending} onClick={() => actions.pass()} title="ESC">
-                不出
-              </button>
-            )}
-            <button className="ghost" disabled={view.pending || !canHint} onClick={() => actions.requestHint()} title="提示并选中可出的牌（再次点击切换下一组）">
-              提示
-            </button>
-            <button className="primary" disabled={view.pending || !canSubmit} onClick={submit} title="空格">
-              {submitLabel}
-            </button>
-            <button className={me.isHostage ? "danger" : "ghost"} disabled={!active || me.isBot || view.pending} onClick={() => actions.toggleHostage(!me.isHostage)} data-testid="hostage-btn">
-              {me.isHostage ? "取消托管" : "托管"}
-            </button>
-          </div>
         </div>
 
         <div className="hand" onMouseLeave={() => (dragFrom.current = null)}>
+          {/* 操作按钮：图标化叠加在牌面右上侧（DECISIONS I71） */}
+          <div className="hand-actions" data-testid="controls">
+            {canPass && (
+              <button className="icon-btn" disabled={view.pending} onClick={() => actions.pass()} title="不出（ESC）" aria-label="不出">
+                <span className="ico">✋</span>
+                <span className="lbl">不出</span>
+              </button>
+            )}
+            <button className="icon-btn" disabled={view.pending || !canHint} onClick={() => actions.requestHint()} title="提示并选中可出的牌（再次点击切换下一组）" aria-label="提示">
+              <span className="ico">💡</span>
+              <span className="lbl">提示</span>
+            </button>
+            <button className="icon-btn primary" disabled={view.pending || !canSubmit} onClick={submit} title="出牌（空格）" aria-label={submitLabel}>
+              <span className="ico">{myAction === "tribute" ? "🎁" : myAction === "return" ? "↩" : "🃏"}</span>
+              <span className="lbl">{submitLabel}</span>
+            </button>
+            <button className={`icon-btn ${me.isHostage ? "danger" : ""}`} disabled={!active || me.isBot || view.pending} onClick={() => actions.toggleHostage(!me.isHostage)} data-testid="hostage-btn" title={me.isHostage ? "取消托管" : "托管"} aria-label={me.isHostage ? "取消托管" : "托管"}>
+              <span className="ico">{me.isHostage ? "🔓" : "🤖"}</span>
+              <span className="lbl">{me.isHostage ? "取消托管" : "托管"}</span>
+            </button>
+          </div>
           <div className="tools">
-            <button className="ghost" onClick={() => setSortMode("default")} title="默认理牌：炸弹与同花顺置左">
-              默认理牌
+            <button className="tool-btn" data-tip="默认理牌" onClick={() => setSortMode("default")} title="默认理牌：炸弹与同花顺置左" aria-label="默认理牌">
+              ⟷
             </button>
-            <button className="ghost" onClick={() => setSortMode("flush")} title="同花顺优先">
-              同花顺优先
+            <button className="tool-btn" data-tip="同花顺优先" onClick={() => setSortMode("flush")} title="同花顺优先" aria-label="同花顺优先">
+              ♠♥
             </button>
-            <button className="ghost" onClick={() => setSortMode("bomb")} title="炸弹优先">
-              炸弹优先
+            <button className="tool-btn" data-tip="炸弹优先" onClick={() => setSortMode("bomb")} title="炸弹优先" aria-label="炸弹优先">
+              💣
             </button>
-            <button className="ghost" onClick={() => actions.setSelection([])} title="取消选牌（ESC）">
-              清空选择
+            <button className="tool-btn" data-tip="清空选择（ESC）" onClick={() => actions.setSelection([])} title="取消选牌（ESC）" aria-label="清空选择">
+              ✕
             </button>
             <button
               className="ghost"
@@ -381,12 +395,18 @@ function SeatView({
   // 剩牌数只在 ≤10 张时显示（DECISIONS I64）；0 张（出完）不显示
   const showRemaining = p.remainingCount > 0 && p.remainingCount <= 10;
   const lowHand = p.remainingCount <= 2;
+  const rankLabel = p.finishedRank ? `${["头游", "二游", "三游", "末游"][p.finishedRank - 1]}` : null;
   return (
     <div className={`seat seat-${rel} ${compact ? "compact" : ""}`} data-seat={p.seatNo} data-testid={`seat-${p.seatNo}`}>
       <div className="name">
         <Avatar seed={p.avatarSeed} />
         <span className="nick" data-testid={`seat-nick-${p.seatNo}`}>{p.nickname}</span>
+        {p.rankTier && <span className="pill tier">{TIER_NAMES[p.rankTier] ?? p.rankTier}</span>}
         {showRemaining && <span className={`pill ${lowHand ? "warn" : ""}`} data-testid={`remaining-${p.seatNo}`}>剩 {p.remainingCount} 张</span>}
+        {p.isBot && <span className="pill" title="电脑玩家">AI</span>}
+        {p.isHostage && <span className="pill hostage">托管</span>}
+        {!p.isOnline && !p.isBot && <span className="pill">离线</span>}
+        {rankLabel && <span className="pill">{rankLabel}</span>}
       </div>
       <div className="played">
         {played ? played.map((c) => <PlayingCard key={c.id} card={c} small />) : passed ? <span className="pass">不要</span> : null}

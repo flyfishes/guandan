@@ -65,7 +65,7 @@ export interface GameCenterOptions {
     roomId: string;
     roomKind: RoomKind;
     matchId: string;
-    seats: Array<{ userId: string; nickname: string; seatNo: number; isBot: boolean; botDifficulty?: "EASY" | "MEDIUM" | "MASTER" }>;
+    seats: Array<{ userId: string; nickname: string; seatNo: number; isBot: boolean; botDifficulty?: "EASY" | "MEDIUM" | "MASTER"; rankTier?: "BRONZE" | "SILVER" | "GOLD" | "PLATINUM" | "DIAMOND" | "MASTER" | "GRANDMASTER" | null }>;
     ruleConfig: RuleConfigDto;
     firstLeaderSeat: number;
     onMatchEnded: (summary: MatchEndedSummary) => void;
@@ -362,6 +362,8 @@ export class GameCenterService {
       seatNo: s.seatNo,
       isBot: s.isBot,
       botDifficulty: s.botDifficulty,
+      // 个人段位：仅排位局携带（休闲局 null；电脑无段位）
+      rankTier: room.roomKind === "RANKED" && !s.isBot && s.userId ? (this.store.getRank(s.userId)?.tier ?? null) : null,
     }));
     // 签发票据并通知
     const notify: MatchFoundNotify = {
