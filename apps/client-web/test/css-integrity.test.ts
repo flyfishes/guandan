@@ -38,6 +38,18 @@ describe("styles.css 完整性", () => {
     expect(depth).toBe(0);
   });
 
+  it("牌桌网格为三行（对家/出牌区/本机牌面），底部不留空行", () => {
+    const table = styles.match(/^\.table\s*\{[^}]*\}/m)?.[0] ?? "";
+    const rows = (table.match(/minmax\([^)]*\)|auto/g) ?? []).length;
+    expect(rows, "table 网格应为三行").toBe(3);
+  });
+
+  it("理牌图标气泡右对齐展开（避免超出容器产生水平滚动条）", () => {
+    const tip = styles.match(/\.tool-btn:hover::after\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(tip).toContain("right:");
+    expect(tip).not.toContain("left:50%");
+  });
+
   it("本机功能区：操作按钮右上(top)、理牌图标右侧竖排(column)", () => {
     const actions = styles.match(/^\.hand-actions\s*\{[^}]*\}/m)?.[0] ?? "";
     // 取**顶层**那条（缩进为 0），排除媒体查询内的覆盖

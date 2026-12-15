@@ -204,12 +204,11 @@ button.ghost {
   /* 五行布局（DECISIONS I66）：状态栏在最外层；
      第 2 行 对家（独立）| 第 3 行 左右玩家+中央出牌区 | 第 4 行 本机信息 | 第 5 行 本机手牌 */
   display: grid;
-  /* 多余高度全部给本机区（信息条 + 手牌）；上方各行按内容自适应（DECISIONS I73） */
+  /* 三行：对家 | 左右+出牌区 | 本机牌面（吃掉全部剩余高度，底部不留空白，DECISIONS I84） */
   grid-template-rows:
     auto                                       /* 对家：内容自适应 */
-    minmax(96px, 0.9fr)                        /* 左右 + 出牌区 */
-    minmax(40px, auto)                         /* 本机信息条（提示条）*/
-    minmax(150px, 2fr);                        /* 本机手牌（弹性大头）*/
+    minmax(96px, 0.85fr)                       /* 左右 + 出牌区 */
+    minmax(150px, 2.4fr);                      /* 本机牌面（弹性主体，撑到底）*/
   gap: 4px;
   padding: 4px 10px 6px;
 }
@@ -235,7 +234,7 @@ button.ghost {
 .zone-me {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0;
   min-height: 0;
 }
 
@@ -473,13 +472,14 @@ button.ghost {
 
 /* 我方手牌区：占据整个下部，纵列式理牌，可横向滚动 */
 .hand {
-  flex: 1;
+  flex: 1 1 auto;
+  align-self: stretch;
   min-height: 150px;
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  /* 右侧为竖排理牌图标预留空间 */
-  padding: 56px 44px 8px 10px;
+  /* 右侧为竖排理牌图标预留空间；顶部给右上角操作按钮留位 */
+  padding: 44px 44px 6px 10px;
   justify-content: center;
   position: relative;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.42) 100%);
@@ -827,9 +827,8 @@ button.ghost {
   .table {
     grid-template-rows:
       minmax(36px, auto)
-      minmax(64px, 1fr)
-      minmax(34px, auto)
-      minmax(92px, 1.1fr);
+      minmax(64px, 0.85fr)
+      minmax(92px, 2.4fr);
     gap: 3px;
     padding: 3px 8px 4px;
   }
@@ -996,8 +995,9 @@ button.ghost {
   content: attr(data-tip);
   position: absolute;
   bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
+  /* 右对齐、向左展开：避免超出滚动容器右边界产生水平滚动条（DECISIONS I84） */
+  right: 0;
+  transform: none;
   white-space: nowrap;
   padding: 3px 9px;
   border-radius: 6px;
