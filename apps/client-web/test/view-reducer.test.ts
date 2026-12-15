@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CardDto, GameEventDto, ViewSnapshot } from "@guandan/protocol";
 import { applyEventBatch, viewFromSnapshot, type TableView } from "../src/table/view-reducer.js";
-import { flattenColumns, previewPattern, smartRangeSelect, sortHandDefault, toggleColumn, toggleSelected } from "../src/table/hand-utils.js";
+import { buildGroupedColumns, createGroup, flattenColumns, previewPattern, smartRangeSelect, sortHandDefault, toggleColumn, toggleSelected } from "../src/table/hand-utils.js";
 import { canBeatPattern, evaluateHand, type Card } from "@guandan/play-center-core";
 
 let id = 0;
@@ -231,6 +231,46 @@ describe("hand-utils 理牌", () => {
     const cols = sortHandDefault(hand, 5);
     const picked = smartRangeSelect([], cols, 0, cols.length - 1, 5);
     expect(picked).toHaveLength(4);
+  });
+
+  it("从自动识别的四炸里抽走 1 张与其他牌组队：剩余 3 张不再标为四炸（DECISIONS I90）", () => {
+    const hand = [C(9), C(9, 1), C(9, 0), C(9, 3), C(3), C(4), C(10)];
+    const nines = hand.filter((c) => c.rank === 9);
+    // 默认理牌识别为四炸
+    expect(sortHandDefault(hand, 5).some((c) => c.label === "四炸")).toBe(true);
+    // 抽走 1 张 9 与 1 张 3 组成手动组合
+    const created = createGroup([], [nines[0]!.id, hand[4]!.id], 1, "组合1");
+    if (!created) throw new Error("expected group");
+    const cols = buildGroupedColumns(hand, 5, created.groups);
+    // 手动组合在最左
+    expect(cols[0]!.label).toBe("组合1");
+    expect(cols[0]!.cards.map((c) => c.id).sort()).toEqual([nines[0]!.id, hand[4]!.id].sort());
+    // 剩余 3 张 9：不再有“四炸”标签，同权重归为一列（3 张）
+    expect(cols.some((c) => c.label === "四炸")).toBe(false);
+    const restNines = cols.find((c) => c.label === null && c.cards.some((x) => x.rank === 9))!;
+    expect(restNines.label).toBeNull();
+    expect(restNines.cards.filter((c) => c.rank === 9)).toHaveLength(3);
+    // 所有牌不重不漏
+    expect(flattenColumns(cols).map((c) => c.id).sort()).toEqual(hand.map((c) => c.id).sort());
+  });
+
+  it("从自动识别的同花顺里抽走 1 张与其他牌组队：剩余牌不再标为同花顺（DECISIONS I90）", () => {
+    const hand = [C(6, 3), C(7, 3), C(8, 3), C(9, 3), C(10, 3), C(3), C(14)];
+    expect(sortHandDefault(hand, 5).some((c) => c.label === "同花顺")).toBe(true);
+    const created = createGroup([], [hand[0]!.id, hand[5]!.id], 1, "组合1");
+    if (!created) throw new Error("expected group");
+    const cols = buildGroupedColumns(hand, 5, created.groups);
+    expect(cols.some((c) => c.label === "同花顺")).toBe(false);
+    // 剩余 7/8/9/10 不同权重，各自成列（不是原来的一整列）
+    const ranksRemaining = cols
+      .filter((c) => c.label === null)
+      .flatMap((c) => c.cards)
+      .filter((c) => [7, 8, 9, 10].includes(c.rank))
+      .map((c) => c.rank)
+      .sort((a, b) => a - b);
+    expect(ranksRemaining).toEqual([7, 8, 9, 10]);
+    expect(cols.filter((c) => c.label === null && c.cards.some((x) => [7, 8, 9, 10].includes(x.rank)))).toHaveLength(4);
+    expect(flattenColumns(cols).map((c) => c.id).sort()).toEqual(hand.map((c) => c.id).sort());
   });
 
   it("canBeatPattern 可用于按钮置灰预览", () => {

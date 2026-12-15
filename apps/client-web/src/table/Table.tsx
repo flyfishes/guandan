@@ -68,7 +68,7 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
   const nextGroupId = useRef(1);
   const baseColumns = useMemo(() => sortHandDefault(s.myHand, s.matchInfo.levelRank), [s.myHand, s.matchInfo.levelRank, sortMode]);
   const columns = useMemo(
-    () => (groups.length === 0 ? baseColumns : buildGroupedColumns(s.myHand, s.matchInfo.levelRank, groups, baseColumns)),
+    () => (groups.length === 0 ? baseColumns : buildGroupedColumns(s.myHand, s.matchInfo.levelRank, groups)),
     [baseColumns, groups, s.myHand, s.matchInfo.levelRank],
   );
   // 手牌变化（出牌/进还贡）后清理失效组合

@@ -63,10 +63,13 @@ export function groupFullySelected(groups: readonly CardGroup[], groupId: number
 }
 
 /**
- * 组合后的理牌视图：已组合的牌按组合成列（置左，按创建顺序），其余照默认理牌。
- * 组合列的 label 优先用户命名；未命名时尝试识别牌型名。
+ * 组合后的理牌视图：已组合的牌按组合成列（置左，按创建顺序），其余**重新走一遍默认理牌**。
+ *
+ * 重新理牌而不只是从旧列里删牌，是为了修正：从自动识别的炸弹/同花顺里抽走 1 张
+ * 与别的牌组队后，原来那一列剩下的牌不应继续带“四炸/同花顺”标签
+ * （例如 4 张 9 被抽走 1 张 → 剩 3 张 9 只是三张，不再是四炸，DECISIONS I90）。
  */
-export function buildGroupedColumns(hand: CardDto[], levelRank: number, groups: readonly CardGroup[], base: HandColumn[]): HandColumn[] {
+export function buildGroupedColumns(hand: CardDto[], levelRank: number, groups: readonly CardGroup[]): HandColumn[] {
   const groupedIds = new Set<number>();
   const groupCols: HandColumn[] = [];
   for (const g of groups) {
@@ -75,11 +78,11 @@ export function buildGroupedColumns(hand: CardDto[], levelRank: number, groups: 
     cards.forEach((c) => groupedIds.add(c.id));
     groupCols.push({ label: g.label, cards });
   }
-  // 未组合的牌照 base 排列，但剔除已组合的牌；空列去掉
-  const rest = base
-    .map((col) => ({ label: col.label, cards: col.cards.filter((c) => !groupedIds.has(c.id)) }))
-    .filter((col) => col.cards.length > 0);
-  // base 里的自动识别标签列（炸弹等）若全部被组合收编会自然消失 ✓
+  // 未组合的牌重新默认理牌：炸弹/同花顺等自动标签按“剩余的牌”重新识别（组不成立时标签自然消失）
+  const rest = sortHandDefault(
+    hand.filter((c) => !groupedIds.has(c.id)),
+    levelRank,
+  );
   return [...groupCols, ...rest];
 }
 
