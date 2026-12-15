@@ -7,7 +7,7 @@ import { Avatar } from "./Avatar.js";
 import { TIER_NAMES } from "../pages/tier-names.js";
 import { canBeatPattern } from "@guandan/play-center-core";
 import { PlayingCard } from "./PlayingCard.js";
-import type { TableView, TrickPlay } from "./view-reducer.js";
+import type { TableView } from "./view-reducer.js";
 import { flattenColumns, previewPattern, smartRangeSelect, sortHandDefault, toggleColumn, toggleSelected, toCoreCard, PATTERN_LABEL, cardLabel, type CardGroup, createGroup, dissolveGroup, dissolveAll, buildGroupedColumns, pruneGroups, groupFullySelected } from "./hand-utils.js";
 
 export interface TableActions {
@@ -196,11 +196,10 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
   // 相对座位：0=我(下) 1=下家(右) 2=对家(上) 3=上家(左)
   const relOf = (seatNo: number): number => (seatNo - s.viewerSeat + 4) % 4;
   const seatByRel = (rel: number): PlayerPublicInfo => s.players[(s.viewerSeat + rel) % 4]!;
-  // 桌面出牌的“展示停留”：新的一手到达后，上一手至少停留 MIN_PLAY_VISIBLE_MS 再被替换，
-  // 避免电脑连续快速出牌时牌面一闪而过（DECISIONS I48）。只影响显示节奏，不影响对局逻辑。
-  // 轮到我操作时必须立即显示真实桌面（避免依据过期的牌面做决策）；其余时候才应用“至少停留 3 秒”的节奏
-  const shownTrick = useDelayedTrick(view.trick, view.snapshot.matchInfo.matchState, myAction === "play");
-  const playedOf = (p: PlayerPublicInfo): CardDto[] | null => shownTrick.find((t) => t.seatNo === p.seatNo)?.cards ?? null;
+  // 出牌与倒计时同步（DECISIONS I87）：桌面直接使用服务端事件累加出的本圈出牌，
+  // 不再做“至少停留 3 秒”的客户端展示延迟——否则会出现“倒计时已跳到下家，
+  // 上家/刚出牌方的牌 3 秒后才显示”的不同步。电脑出牌的节奏由服务端 botDelay 控制。
+  const playedOf = (p: PlayerPublicInfo): CardDto[] | null => view.trick.find((t) => t.seatNo === p.seatNo)?.cards ?? null;
   const myPlayed = playedOf(me);
 
   return (
@@ -511,44 +510,3 @@ function phaseIs(s: ViewSnapshot, phase: string): boolean {
   return s.roundState.roundState === phase;
 }
 
-const MIN_PLAY_VISIBLE_MS = 3000;
-
-/**
- * 让“最近一手出牌”至少在桌面上停留 MIN_PLAY_VISIBLE_MS。
- * 当新一手到达而旧牌展示时间不足时，延迟到满 3 秒再切换；对局结束/进入新一局时立即清空。
- */
-function useDelayedTrick(trick: TrickPlay[], matchState: string, urgent: boolean): TrickPlay[] {
-  const [shown, setShown] = useState<TrickPlay[]>(trick);
-  const shownAt = useRef<number>(Date.now());
-  const latest = useRef(trick);
-  latest.current = trick;
-  useEffect(() => {
-    // 对局结束、桌面被清空，或轮到我操作（urgent）：立即同步，不做延迟
-    if (matchState !== "MATCH_ACTIVE" || trick.length === 0 || urgent) {
-      setShown(trick);
-      shownAt.current = Date.now();
-      return;
-    }
-    const currentKey = shown.map((t) => `${t.seatNo}:${t.cards.map((c) => c.id).join(",")}`).join("|");
-    const nextKey = trick.map((t) => `${t.seatNo}:${t.cards.map((c) => c.id).join(",")}`).join("|");
-    if (currentKey === nextKey) return;
-    // 桌面为空（新一手开圈）时立即显示，不做停留延迟（DECISIONS I74）
-    if (shown.length === 0) {
-      setShown(trick);
-      shownAt.current = Date.now();
-      return;
-    }
-    const elapsed = Date.now() - shownAt.current;
-    if (elapsed >= MIN_PLAY_VISIBLE_MS) {
-      setShown(trick);
-      shownAt.current = Date.now();
-      return;
-    }
-    const timer = setTimeout(() => {
-      setShown(latest.current);
-      shownAt.current = Date.now();
-    }, MIN_PLAY_VISIBLE_MS - elapsed);
-    return () => clearTimeout(timer);
-  }, [trick, matchState, urgent]);
-  return shown;
-}

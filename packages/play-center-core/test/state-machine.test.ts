@@ -1033,3 +1033,24 @@ describe("事件序号", () => {
     expect(prev).toBe(e.getSnapshot().seqNo);
   });
 });
+
+describe("倒计时校正（DECISIONS I82/I87）", () => {
+  it("overrideTurnClock 更新上下文截止时间并发出带 clockOverride 的 TURN_CHANGED", () => {
+    const e = humanAt(0);
+    e.dispatch({ type: "EVT_START_MATCH", firstLeaderSeat: 0 });
+    const s0 = e.getSnapshot();
+    expect(s0.currentTurnSeat).toBe(0);
+    const events = e.overrideTurnClock(s0.turnSeq, 2_500);
+    expect(events).toHaveLength(1);
+    const ev = events[0]!;
+    expect(ev.kind).toBe("TURN_CHANGED");
+    const p = ev.payload as { remainingMs: number; clockOverride?: boolean; turnSeq: number };
+    expect(p.remainingMs).toBe(2_500);
+    expect(p.clockOverride).toBe(true);
+    expect(p.turnSeq).toBe(s0.turnSeq);
+    // 上下文截止时间同步（now 固定为 0）→ 快照/重连读到的剩余时间也是 2500
+    expect(e.getSnapshot().turnDeadlineMs).toBe(2_500);
+    // seqNo 连续
+    expect(ev.seqNo).toBe(s0.seqNo + 1);
+  });
+});

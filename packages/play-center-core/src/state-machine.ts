@@ -146,9 +146,12 @@ export class PlayCenterEngine {
    */
   public overrideTurnClock(turnSeq: number, remainingMs: number): GameEvent[] {
     if (this.ctx.turnSeq !== turnSeq) return [];
+    // 同时更新引擎上下文里的截止时间：这样快照/重连下发的 turnRemainingMs
+    // 与 Bot 实际拟人化延迟一致，不会又退回整回合时限（DECISIONS I87）
+    this.ctx.turnDeadlineMs = this.now() + remainingMs;
     this.emit("TURN_CHANGED", this.ctx.currentTurnSeat, {
       turnSeq,
-      deadlineMs: this.now() + remainingMs,
+      deadlineMs: this.ctx.turnDeadlineMs,
       remainingMs,
       phase: this.ctx.roundState,
       clockOverride: true,

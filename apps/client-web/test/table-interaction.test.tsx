@@ -397,59 +397,33 @@ describe("出牌展示停留与进还贡提示（DECISIONS I46-I48）", () => {
   const pair = [C(11), C(11, 1)];
   const pat = (cards: CardDto[]) => ({ type: "PAIR", mainWeight: 11, length: cards.length, cards });
 
-  it("新一手到达后，上一手至少停留 3 秒再被替换", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      const snap = makeSnapshot({ table: { currentTurnSeat: 2, turnSeq: 5, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pat([C(9)]), lastPlayed: null, passedSeats: [] } });
-      const v1 = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: [C(9)], pattern: pat([C(9)]) }] };
-      const { rerender } = render(<Table view={v1} actions={makeActions()} />);
-      if (!document.querySelector(".play-right")) {
-        console.log("D no play-right; slots:", [...document.querySelectorAll(".play-slot")].map((e) => e.className).join("|"), "center:", document.querySelector(".center")?.children.length);
-      }
-      expect(slotCount(".play-right")).toBe(1);
-      // 1 秒后座位 3 出了对子（不是我的回合）
-      const v2 = { ...v1, trick: [{ seatNo: 3, cards: pair, pattern: pat(pair) }] };
-      await act(async () => { vi.advanceTimersByTime(1000); });
-      rerender(<Table view={v2} actions={makeActions()} />);
-      // 仍显示上一手（停留未满 3 秒）
-      expect(slotCount(".play-right")).toBe(1);
-      expect(slotCount(".play-left")).toBe(0);
-      // 满 3 秒后切换为新的一手
-      await act(async () => { vi.advanceTimersByTime(2500); });
-      expect(slotCount(".play-right")).toBe(0);
-      expect(slotCount(".play-left")).toBe(2);
-    } finally {
-      vi.useRealTimers();
-    }
+  it("新一手到达立即替换显示，不做 3 秒展示延迟（DECISIONS I87）", async () => {
+    const snap = makeSnapshot({ table: { currentTurnSeat: 2, turnSeq: 5, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pat([C(9)]), lastPlayed: null, passedSeats: [] } });
+    const v1 = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: [C(9)], pattern: pat([C(9)]) }] };
+    const { rerender } = render(<Table view={v1} actions={makeActions()} />);
+    expect(slotCount(".play-right")).toBe(1);
+    // 紧接着座位 3 出对子（不是我的回合）：牌面立即切换，不再停留上一手 3 秒
+    const v2 = { ...v1, trick: [{ seatNo: 3, cards: pair, pattern: pat(pair) }] };
+    rerender(<Table view={v2} actions={makeActions()} />);
+    expect(slotCount(".play-right")).toBe(0);
+    expect(slotCount(".play-left")).toBe(2);
   });
 
-  it("上下家都是电脑连续出牌：每手至少停留 3 秒，不因频繁替换而秒过", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      // 我不是行动者（座位 2 行动中），桌面只有电脑出的牌
-      const snap = makeSnapshot({ table: { currentTurnSeat: 2, turnSeq: 9, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pat([C(9)]), lastPlayed: null, passedSeats: [] } });
-      const t0 = 1_000_000;
-      vi.setSystemTime(t0);
-      const v1 = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: [C(9)], pattern: pat([C(9)]) }] };
-      const { rerender } = render(<Table view={v1} actions={makeActions()} />);
-      expect(slotCount(".play-right")).toBe(1);
-      // +1s：下家（电脑）出对子压制
-      await act(async () => { vi.advanceTimersByTime(1000); });
-      rerender(<Table view={{ ...v1, trick: [{ seatNo: 1, cards: [C(10)], pattern: pat([C(10)]) }] }} actions={makeActions()} />);
-      expect(slotCount(".play-right")).toBe(1);
-      // +2s：对家（电脑）再出牌（仍未满上一手的 3 秒展示）
-      await act(async () => { vi.advanceTimersByTime(1000); });
-      rerender(<Table view={{ ...v1, trick: [{ seatNo: 2, cards: pair, pattern: pat(pair) }] }} actions={makeActions()} />);
-      // 旧牌（座位 1，右侧）仍在展示；对家新牌（顶部）尚未显示
-      expect(slotCount(".play-right")).toBe(1);
-      expect(slotCount(".play-top")).toBe(0);
-      // +3s：到时间，切换为最新一手；轮到对家（座位 2）时其自己的牌被隐藏（DECISIONS I81）
-      await act(async () => { vi.advanceTimersByTime(1500); });
-      expect(slotCount(".play-right")).toBe(0);
-      expect(slotCount(".play-top")).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
+  it("连续出牌时出牌区立即跟随最新牌面，与倒计时/行动方保持同步（DECISIONS I87）", async () => {
+    // 我不是行动者（座位 2 行动中），桌面只有电脑出的牌
+    const snap = makeSnapshot({ table: { currentTurnSeat: 2, turnSeq: 9, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pat([C(9)]), lastPlayed: null, passedSeats: [] } });
+    const v1 = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: [C(9)], pattern: pat([C(9)]) }] };
+    const { rerender } = render(<Table view={v1} actions={makeActions()} />);
+    expect(slotCount(".play-right")).toBe(1);
+    // 下家（电脑）立即出对子压制：右侧立即可见新牌
+    const ten = [C(10), C(10, 1)];
+    rerender(<Table view={{ ...v1, trick: [{ seatNo: 1, cards: ten, pattern: pat(ten) }] }} actions={makeActions()} />);
+    expect(slotCount(".play-right")).toBe(2);
+    // 对家（电脑）再出牌：轮到对家（座位 2）行动，其自己的牌按 I81 隐藏；
+    // 座位 1 仍在本圈出牌中，保持显示
+    rerender(<Table view={{ ...v1, trick: [{ seatNo: 1, cards: ten, pattern: pat(ten) }, { seatNo: 2, cards: pair, pattern: pat(pair) }] }} actions={makeActions()} />);
+    expect(slotCount(".play-right")).toBe(2);
+    expect(slotCount(".play-top")).toBe(0);
   });
 
   it("组牌：选 2+ 张 → 组牌 → 组合成列且整组选中；点击组内牌整体切换；恢复打散", async () => {

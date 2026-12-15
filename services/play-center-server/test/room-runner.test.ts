@@ -467,3 +467,32 @@ describe("buildViewSnapshot 脱敏", () => {
     void ctx;
   });
 });
+
+describe("Bot 回合倒计时同步（DECISIONS I82/I87）", () => {
+  it("Bot 回合倒计时读数=拟人化延迟；快照剩余时间一致；事件日志 seqNo 连续", () => {
+    const { runner, transport, clock } = makeRunner([0], { botDelay: [3000, 3000] });
+    runner.start(1); // 座位 1 是 Bot 且先出
+    expect(runner.engine.getContext().currentTurnSeat).toBe(1);
+    // 该回合最后一条 TURN_CHANGED 带 clockOverride，剩余 = 3000（而非整回合时限）
+    const turns = transport
+      .batchesTo(0)
+      .flatMap((b) => b.events)
+      .filter((e) => e.kind === "TURN_CHANGED");
+    const last = turns[turns.length - 1]!;
+    const p = last.payload as { remainingMs: number; clockOverride?: boolean };
+    expect(p.clockOverride).toBe(true);
+    expect(p.remainingMs).toBe(3000);
+    // 快照中的剩余时间与 Bot 延迟一致
+    expect(runner.buildSnapshot(0).table.turnRemainingMs).toBe(3000);
+    // 3 秒后 Bot 出牌；之后事件日志应连续（覆盖事件已入日志，无空洞）
+    clock.advance(3000);
+    const epoch = runner.engine.getContext().epoch;
+    const { replayed } = runner.joinSession(0, epoch, 0);
+    let prev = 0;
+    for (const e of replayed) {
+      expect(e.seqNo).toBe(prev + 1);
+      prev = e.seqNo;
+    }
+    expect(prev).toBe(runner.engine.getContext().seqNo);
+  });
+});

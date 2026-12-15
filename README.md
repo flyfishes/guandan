@@ -66,8 +66,8 @@ pnpm smoke:web         # 对运行中的服务做冒烟（需先 pnpm start）
 | 包 | 测试数 | 覆盖 |
 | --- | ---: | --- |
 | `packages/protocol` | 9 | 信封校验、编解码 |
-| `packages/play-center-core` | 121 | 牌型/逢人配/压制、进还贡/抗贡、接风/双下/过 A、超时托管、迁移、三档 AI、性能指标 |
-| `services/play-center-server` | 24 | 生命周期、超时、托管/取消托管状态机、Bot 延迟、幂等、追帧/补发、脱敏、录像 |
+| `packages/play-center-core` | 122 | 牌型/逢人配/压制、进还贡/抗贡、接风/双下/过 A、超时托管、迁移、三档 AI、性能指标 |
+| `services/play-center-server` | 25 | 生命周期、超时、托管/取消托管状态机、Bot 延迟、幂等、追帧/补发、脱敏、录像 |
 | `services/game-center` | 65 | 鉴权、昵称同步、房间、匹配、自动开局、Host 选举、结算、HTTP/WS 网关 |
 | `apps/client-web` | 92 | `(epoch, seqNo)` 规则、相对倒计时、理牌、牌桌交互、进还贡防呆、大厅建房/加电脑/自动开局流程 |
 | `tests/e2e` | 15 | 1 真人整场、4 真人整场、排位匹配、昵称同步、断线重连、操作拒绝、进还贡全链路（服务端与客户端视图串联） |

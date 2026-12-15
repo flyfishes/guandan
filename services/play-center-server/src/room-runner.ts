@@ -142,7 +142,7 @@ export class RoomRunner {
    */
   public joinSession(seatNo: number, lastEpoch?: number, lastSeqNo?: number): { snapshot: ViewSnapshot; replayed: GameEventDto[] } {
     const ctx = this.engine.getContext();
-    const snapshot = buildViewSnapshot(ctx, seatNo, this.engine.getRuleConfig());
+    const snapshot = buildViewSnapshot(ctx, seatNo, this.engine.getRuleConfig(), this.now());
     let replayed: GameEventDto[] = [];
     if (lastEpoch === ctx.epoch && typeof lastSeqNo === "number") {
       const missed = this.log.since(lastSeqNo);
@@ -178,7 +178,7 @@ export class RoomRunner {
   }
 
   public buildSnapshot(seatNo: number): ViewSnapshot {
-    return buildViewSnapshot(this.engine.getContext(), seatNo, this.engine.getRuleConfig());
+    return buildViewSnapshot(this.engine.getContext(), seatNo, this.engine.getRuleConfig(), this.now());
   }
 
   // ==================== 玩家操作 ====================
@@ -397,6 +397,12 @@ export class RoomRunner {
   private overrideTurnClock(turnSeq: number, remainingMs: number): void {
     const events = this.engine.overrideTurnClock(turnSeq, remainingMs);
     if (events.length === 0) return;
+    // 与普通事件一样写入日志，保持 seqNo 连续（否则重连/追帧时会出现日志空洞，
+    // 客户端缺口请求也拿不到对应事件，DECISIONS I87）
+    for (const ev of events) {
+      this.log.append(ev);
+      this.replay.recordEvent(ev, this.engine.getContext().roundNo);
+    }
     const batch = makeBatch(events);
     const lastSeq = events[events.length - 1]!.seqNo;
     for (let s = 0; s < 4; s++) this.transport.sendToSeat(s, MT.PC_EVENT_BATCH, batch, lastSeq);

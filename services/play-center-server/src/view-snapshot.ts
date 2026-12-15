@@ -36,8 +36,8 @@ function avatarSeedOf(userId: string): number {
   return h % 8;
 }
 
-/** 构建某个座位视角的脱敏快照 */
-export function buildViewSnapshot(ctx: MatchContext, viewerSeat: number, ruleConfig: RuleConfig): ViewSnapshot {
+/** 构建某个座位视角的脱敏快照（nowMs 供注入时钟使用，默认取当前时间） */
+export function buildViewSnapshot(ctx: MatchContext, viewerSeat: number, ruleConfig: RuleConfig, nowMs: number = Date.now()): ViewSnapshot {
   const players: PlayerPublicInfo[] = [0, 1, 2, 3].map((s) => {
     const m = ctx.seatMeta[s]!;
     return {
@@ -61,7 +61,7 @@ export function buildViewSnapshot(ctx: MatchContext, viewerSeat: number, ruleCon
     currentTurnSeat: ctx.currentTurnSeat,
     turnSeq: ctx.turnSeq,
     turnDeadlineMs: ctx.turnDeadlineMs,
-    turnRemainingMs: ctx.turnDeadlineMs === null ? null : Math.max(0, ctx.turnDeadlineMs - Date.now()),
+    turnRemainingMs: ctx.turnDeadlineMs === null ? null : Math.max(0, ctx.turnDeadlineMs - nowMs),
     lastTrickWinnerSeat: ctx.lastTrickWinnerSeat,
     lastTrickPattern: toPatternDto(ctx.lastTrickPattern),
     lastPlayed: ctx.lastTrickPattern && lastPlayedSeat !== null ? { seatNo: lastPlayedSeat, cards: ctx.lastTrickPattern.cards.map(toCardDto), pattern: toPatternDto(ctx.lastTrickPattern)! } : null,
