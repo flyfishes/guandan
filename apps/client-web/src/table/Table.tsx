@@ -207,13 +207,13 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
     <div className="table" onContextMenu={(e) => e.preventDefault()}>
       {/* ---------- 第二行：对家（独立整行） ---------- */}
       <div className="zone zone-partner">
-        <SeatView p={seatByRel(2)} rel="partner" played={playedOf(seatByRel(2))} passed={s.table.passedSeats.includes(seatByRel(2).seatNo)} compact />
+        <SeatView p={seatByRel(2)} rel="partner" passed={s.table.passedSeats.includes(seatByRel(2).seatNo)} compact />
       </div>
 
       {/* ---------- 第三行：左（上家）· 出牌区 · 右（下家） ---------- */}
       <div className="zone zone-middle">
         <div className="side side-left">
-          <SeatView p={seatByRel(3)} rel="left" played={playedOf(seatByRel(3))} passed={s.table.passedSeats.includes(seatByRel(3).seatNo)} compact />
+          <SeatView p={seatByRel(3)} rel="left" passed={s.table.passedSeats.includes(seatByRel(3).seatNo)} compact />
         </div>
         <div className="center">
           {/* 进贡 / 还贡阶段：只对“当前需要操作的人”显示倒计时；其他人看到等待提示。
@@ -280,7 +280,7 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
           {/* “轮到你出牌”提示已去掉：倒计时徽标出现在我方一侧即表示轮到本机（DECISIONS I73） */}
         </div>
         <div className="side side-right">
-          <SeatView p={seatByRel(1)} rel="right" played={playedOf(seatByRel(1))} passed={s.table.passedSeats.includes(seatByRel(1).seatNo)} compact />
+          <SeatView p={seatByRel(1)} rel="right" passed={s.table.passedSeats.includes(seatByRel(1).seatNo)} compact />
         </div>
       </div>
 
@@ -398,13 +398,11 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
 function SeatView({
   p,
   rel,
-  played,
   passed,
   compact = false,
 }: {
   p: PlayerPublicInfo;
   rel: string;
-  played: CardDto[] | null;
   passed: boolean;
   /** 紧凑模式（上方三个座位） */
   compact?: boolean;
@@ -426,7 +424,8 @@ function SeatView({
         {rankLabel && <span className="pill">{rankLabel}</span>}
       </div>
       <div className="played">
-        {played ? played.map((c) => <PlayingCard key={c.id} card={c} small />) : passed ? <span className="pass">不要</span> : null}
+        {/* 出牌统一显示在中央出牌区（DECISIONS I74）；此处仅显示“不要”状态 */}
+        {passed ? <span className="pass">不要</span> : null}
       </div>
     </div>
   );
@@ -538,6 +537,12 @@ function useDelayedTrick(trick: TrickPlay[], matchState: string, urgent: boolean
     const currentKey = shown.map((t) => `${t.seatNo}:${t.cards.map((c) => c.id).join(",")}`).join("|");
     const nextKey = trick.map((t) => `${t.seatNo}:${t.cards.map((c) => c.id).join(",")}`).join("|");
     if (currentKey === nextKey) return;
+    // 桌面为空（新一手开圈）时立即显示，不做停留延迟（DECISIONS I74）
+    if (shown.length === 0) {
+      setShown(trick);
+      shownAt.current = Date.now();
+      return;
+    }
     const elapsed = Date.now() - shownAt.current;
     if (elapsed >= MIN_PLAY_VISIBLE_MS) {
       setShown(trick);

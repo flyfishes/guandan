@@ -195,10 +195,11 @@ describe("牌桌交互", () => {
     if (r3.kind !== "applied") throw new Error("expected applied");
     const actions = makeActions();
     render(<Table view={r3.view} actions={actions} />);
-    // 座位 1 与座位 3 都显示自己本圈出的牌；座位 2 显示“不出”
-    const seat1 = screen.getByTestId("seat-1");
-    expect(within(seat1).getByTestId(`card-${pairA[0]!.id}`)).toBeInTheDocument();
-    expect(within(screen.getByTestId("seat-3")).getByTestId(`card-${pairB[0]!.id}`)).toBeInTheDocument();
+    // 出牌统一在中央区：座位 1 在我右方（play-right）、座位 3 在我左方（play-left）；座位 2 的“不要”在信息栏
+    const rightSlot = document.querySelector(".play-right")!; // 座位 1 = 我右侧
+    expect(rightSlot.querySelector(`[data-testid="card-${pairA[0]!.id}"]`)).not.toBeNull();
+    const leftSlot = document.querySelector(".play-left")!; // 座位 3 = 我左侧
+    expect(leftSlot.querySelector(`[data-testid="card-${pairB[0]!.id}"]`)).not.toBeNull();
     expect(within(screen.getByTestId("seat-2")).getByText("不要")).toBeInTheDocument();
   });
 });
@@ -279,13 +280,13 @@ describe("操作按钮与状态机对齐（DECISIONS I41）", () => {
     // 视图：最近一手是座位 1 出的单张；座位 2、3 对这一手选择了不出；座位 0 尚未行动
     const view = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: single, pattern: pat(single) }] };
     render(<Table view={view} actions={makeActions()} />);
-    expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
-    expect(within(screen.getByTestId("seat-1")).queryByText("不出")).toBeNull();
-    // 其他出过牌的座位已被清空，只显示“不出”
-    expect(screen.getByTestId("seat-2").querySelectorAll(".card")).toHaveLength(0);
+    // 座位 1（下家）的牌显示在中央区右方插槽（DECISIONS I74：出牌统一在中央区）
+    expect(document.querySelector(".play-right")!.querySelectorAll(".card")).toHaveLength(1);
+    expect(within(screen.getByTestId("seat-1")).queryByText("不要")).toBeNull();
+    // 信息栏只显示“不要”状态，不再渲染牌面
     expect(screen.getByTestId("seat-2").querySelector(".pass")).not.toBeNull();
     expect(screen.getByTestId("seat-3").querySelector(".pass")).not.toBeNull();
-    // 本机座位卡已移到状态栏（DECISIONS I72）；本机出的牌显示在中央区
+    // 本机座位卡已移到状态栏（DECISIONS I72）
     expect(screen.queryByTestId("seat-0")).toBeNull();
   });
 
@@ -340,6 +341,10 @@ describe("操作按钮与状态机对齐（DECISIONS I41）", () => {
   });
 });
 
+function slotCount(sel: string): number {
+  return document.querySelector(sel)?.querySelectorAll(".card").length ?? 0;
+}
+
 describe("出牌展示停留与进还贡提示（DECISIONS I46-I48）", () => {
   const pair = [C(11), C(11, 1)];
   const pat = (cards: CardDto[]) => ({ type: "PAIR", mainWeight: 11, length: cards.length, cards });
@@ -350,18 +355,21 @@ describe("出牌展示停留与进还贡提示（DECISIONS I46-I48）", () => {
       const snap = makeSnapshot({ table: { currentTurnSeat: 2, turnSeq: 5, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: 1, lastTrickPattern: pat([C(9)]), lastPlayed: null, passedSeats: [] } });
       const v1 = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: [C(9)], pattern: pat([C(9)]) }] };
       const { rerender } = render(<Table view={v1} actions={makeActions()} />);
-      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+      if (!document.querySelector(".play-right")) {
+        console.log("D no play-right; slots:", [...document.querySelectorAll(".play-slot")].map((e) => e.className).join("|"), "center:", document.querySelector(".center")?.children.length);
+      }
+      expect(slotCount(".play-right")).toBe(1);
       // 1 秒后座位 3 出了对子（不是我的回合）
       const v2 = { ...v1, trick: [{ seatNo: 3, cards: pair, pattern: pat(pair) }] };
       await act(async () => { vi.advanceTimersByTime(1000); });
       rerender(<Table view={v2} actions={makeActions()} />);
       // 仍显示上一手（停留未满 3 秒）
-      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
-      expect(screen.getByTestId("seat-3").querySelectorAll(".card")).toHaveLength(0);
+      expect(slotCount(".play-right")).toBe(1);
+      expect(slotCount(".play-left")).toBe(0);
       // 满 3 秒后切换为新的一手
       await act(async () => { vi.advanceTimersByTime(2500); });
-      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(0);
-      expect(screen.getByTestId("seat-3").querySelectorAll(".card")).toHaveLength(2);
+      expect(slotCount(".play-right")).toBe(0);
+      expect(slotCount(".play-left")).toBe(2);
     } finally {
       vi.useRealTimers();
     }
@@ -376,21 +384,21 @@ describe("出牌展示停留与进还贡提示（DECISIONS I46-I48）", () => {
       vi.setSystemTime(t0);
       const v1 = { ...viewFromSnapshot(snap), trick: [{ seatNo: 1, cards: [C(9)], pattern: pat([C(9)]) }] };
       const { rerender } = render(<Table view={v1} actions={makeActions()} />);
-      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+      expect(slotCount(".play-right")).toBe(1);
       // +1s：下家（电脑）出对子压制
       await act(async () => { vi.advanceTimersByTime(1000); });
       rerender(<Table view={{ ...v1, trick: [{ seatNo: 1, cards: [C(10)], pattern: pat([C(10)]) }] }} actions={makeActions()} />);
-      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
+      expect(slotCount(".play-right")).toBe(1);
       // +2s：对家（电脑）再出牌（仍未满上一手的 3 秒展示）
       await act(async () => { vi.advanceTimersByTime(1000); });
       rerender(<Table view={{ ...v1, trick: [{ seatNo: 2, cards: pair, pattern: pat(pair) }] }} actions={makeActions()} />);
-      // 旧牌（座位 1）仍在展示，且尚未显示新牌
-      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
-      expect(screen.getByTestId("seat-2").querySelectorAll(".card")).toHaveLength(0);
-      // +3s：到时间，显示最新一手
+      // 旧牌（座位 1，右侧）仍在展示；对家新牌（顶部）尚未显示
+      expect(slotCount(".play-right")).toBe(1);
+      expect(slotCount(".play-top")).toBe(0);
+      // +3s：到时间，显示最新一手（对家，顶部）
       await act(async () => { vi.advanceTimersByTime(1500); });
-      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(0);
-      expect(screen.getByTestId("seat-2").querySelectorAll(".card")).toHaveLength(2);
+      expect(slotCount(".play-right")).toBe(0);
+      expect(slotCount(".play-top")).toBe(2);
     } finally {
       vi.useRealTimers();
     }
@@ -528,8 +536,8 @@ describe("出牌展示停留与进还贡提示（DECISIONS I46-I48）", () => {
       const v2 = { ...v1, trick: [{ seatNo: 1, cards: single, pattern: pat(single) }] };
       rerender(<Table view={v2} actions={makeActions()} />);
       await act(async () => { vi.advanceTimersByTime(0); });
-      expect(screen.getByTestId("seat-1").querySelectorAll(".card")).toHaveLength(1);
-      expect(screen.getByTestId("seat-3").querySelectorAll(".card")).toHaveLength(0);
+      expect(slotCount(".play-right")).toBe(1);
+      expect(slotCount(".play-left")).toBe(0);
     } finally {
       vi.useRealTimers();
     }
