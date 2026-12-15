@@ -157,12 +157,14 @@ describe("牌桌交互", () => {
     expect(screen.queryByText("出牌中")).toBeNull();
     // 中央区：轮到我时不显示电脑提示
     expect(screen.queryByTestId("acting-hint")).toBeNull();
-    // 轮到电脑（座位 1）时显示“电脑1 出牌中”与倒计时
-    const snap = makeSnapshot({ table: { currentTurnSeat: 1, turnSeq: 1, turnDeadlineMs: null, turnRemainingMs: null, lastTrickWinnerSeat: null, lastTrickPattern: null, lastPlayed: null, passedSeats: [] } });
-    const v = viewFromSnapshot(snap);
+    // 轮到电脑（座位 1）时：中央右侧显示倒计时徽标（I73：倒计时出现在谁一侧即轮到谁）
+    const snap = makeSnapshot({ table: { currentTurnSeat: 1, turnSeq: 1, turnDeadlineMs: null, turnRemainingMs: 12_000, lastTrickWinnerSeat: null, lastTrickPattern: null, lastPlayed: null, passedSeats: [] } });
+    const v = viewFromSnapshot(snap, null, Date.now());
     render(<Table view={v} actions={makeActions()} />);
-    expect(screen.getByTestId("acting-hint")).toHaveTextContent("玩家1");
-    expect(screen.getByTestId("acting-hint")).toHaveTextContent("出牌中");
+    const clock = screen.getByTestId("turn-clock");
+    expect(clock).toHaveTextContent(/\d+s/);
+    expect(clock.className).toContain("pos-right"); // 座位 1 在我右侧
+    expect(screen.queryByTestId("acting-hint")).toBeNull();
   });
 
   it("剩牌 ≤10 才显示；≤2 张警示样式（DECISIONS I64）", () => {

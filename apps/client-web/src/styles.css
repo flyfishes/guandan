@@ -204,11 +204,12 @@ button.ghost {
   /* 五行布局（DECISIONS I66）：状态栏在最外层；
      第 2 行 对家（独立）| 第 3 行 左右玩家+中央出牌区 | 第 4 行 本机信息 | 第 5 行 本机手牌 */
   display: grid;
+  /* 多余高度全部给本机区（信息条 + 手牌）；上方各行按内容自适应（DECISIONS I73） */
   grid-template-rows:
-    minmax(44px, auto)                        /* 对家 */
-    minmax(90px, 1fr)                          /* 左右 + 出牌区（弹性主体）*/
-    minmax(40px, auto)                         /* 本机信息条 */
-    minmax(120px, 1.2fr);                      /* 本机手牌 */
+    auto                                       /* 对家：内容自适应 */
+    minmax(96px, 0.9fr)                        /* 左右 + 出牌区 */
+    minmax(40px, auto)                         /* 本机信息条（提示条）*/
+    minmax(150px, 2fr);                        /* 本机手牌（弹性大头）*/
   gap: 4px;
   padding: 4px 10px 6px;
 }
@@ -484,7 +485,7 @@ button.ghost {
 /* 我方手牌区：占据整个下部，纵列式理牌，可横向滚动 */
 .hand {
   flex: 1;
-  min-height: 196px;
+  min-height: 150px;
   display: flex;
   align-items: flex-end;
   gap: 6px;
@@ -897,9 +898,13 @@ button.ghost {
     padding: 2px 7px;
     font-size: 12px;
   }
-  .my-played-center .card {
-    --card-w: 34px;
-    --card-h: 48px;
+  .play-slot .card {
+    --card-w: 28px;
+    --card-h: 40px;
+  }
+  .turn-clock {
+    font-size: 13px;
+    padding: 2px 9px;
   }
   .hand .column {
     padding: 3px 4px 4px;
@@ -1055,5 +1060,74 @@ button.ghost {
     font-size: 12px;
     padding: 1px 8px 1px 3px;
   }
+}
+
+/* ---------- 中央出牌区：四方位摆放 + 行动者倒计时徽标（DECISIONS I73） ---------- */
+.center {
+  position: relative;
+}
+.play-slot {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  max-width: 46%;
+}
+.play-slot .card {
+  --card-w: 36px;
+  --card-h: 50px;
+}
+.play-bottom {
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  justify-content: center;
+}
+.play-top {
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  justify-content: center;
+}
+.play-left {
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.play-right {
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.turn-clock {
+  position: absolute;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(245, 197, 66, 0.92);
+  color: #2b1c00;
+  font-weight: 800;
+  font-size: 15px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  z-index: 6;
+}
+.turn-clock.pos-bottom {
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.turn-clock.pos-top {
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.turn-clock.pos-left {
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.turn-clock.pos-right {
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
 }
 

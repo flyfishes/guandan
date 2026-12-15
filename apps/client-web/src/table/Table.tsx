@@ -233,20 +233,42 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
               当前最大：{s.players[s.table.lastTrickWinnerSeat]!.nickname} · {PATTERN_LABEL[s.table.lastTrickPattern?.type ?? ""] ?? ""}
             </div>
           )}
-          {/* 出牌区：本机刚出的牌（居中显示，靠近我方一侧） */}
+          {/* 出牌区：四家出的牌按方位靠各自一侧摆放（DECISIONS I73） */}
           {myPlayed && (
-            <div className="my-played-center" data-testid="my-played">
+            <div className="play-slot play-bottom" data-testid="my-played">
               {myPlayed.map((c) => (
-                <PlayingCard key={c.id} card={c} />
+                <PlayingCard key={c.id} card={c} small />
               ))}
             </div>
           )}
-          {/* 动态提示集中区：轮到电脑玩家时，这里显示“××出牌中 + 倒计时”；倒计时/不要按方位靠近各家 */}
-          {phase === "R_PLAYING" && !isMyTurn && active && (
-            <div className="turn-hint" data-testid="acting-hint">
-              <Avatar seed={s.players[s.table.currentTurnSeat]?.avatarSeed} size={22} />
-              <b>{s.players[s.table.currentTurnSeat]?.nickname}</b> 出牌中
-              {remaining > 0 && <span className="countdown">{remaining}s</span>}
+          {playedOf(seatByRel(2)) && (
+            <div className="play-slot play-top">
+              {playedOf(seatByRel(2))!.map((c) => (
+                <PlayingCard key={c.id} card={c} small />
+              ))}
+            </div>
+          )}
+          {playedOf(seatByRel(3)) && (
+            <div className="play-slot play-left">
+              {playedOf(seatByRel(3))!.map((c) => (
+                <PlayingCard key={c.id} card={c} small />
+              ))}
+            </div>
+          )}
+          {playedOf(seatByRel(1)) && (
+            <div className="play-slot play-right">
+              {playedOf(seatByRel(1))!.map((c) => (
+                <PlayingCard key={c.id} card={c} small />
+              ))}
+            </div>
+          )}
+          {/* 倒计时徽标：出现在当前行动者一侧（在中央区内靠该玩家方位，DECISIONS I73） */}
+          {phase === "R_PLAYING" && active && remaining > 0 && (
+            <div
+              className={`turn-clock pos-${["bottom", "right", "top", "left"][((s.table.currentTurnSeat - s.viewerSeat) % 4 + 4) % 4]}`}
+              data-testid="turn-clock"
+            >
+              {remaining}s
             </div>
           )}
           {phase === "R_ROUND_OVER" && s.roundState.settlement && <SettlementPanel s={s} onStartNext={() => actions.startNextRound()} />}
@@ -255,11 +277,7 @@ export function Table({ view, actions, hintIds }: { view: TableView; actions: Ta
               🎉 <b>{s.matchInfo.matchWinnerTeam === me.team ? "我方获胜" : "对方获胜"}</b> · 成功过 A
             </div>
           )}
-          {isMyTurn && !me.isHostage && phase === "R_PLAYING" && !isTributeMe && !isReturnMe && (
-            <div className="turn-hint">
-              <span className="countdown">{remaining}s</span> {mustFollow ? "请跟牌或不出" : "轮到你出牌"}
-            </div>
-          )}
+          {/* “轮到你出牌”提示已去掉：倒计时徽标出现在我方一侧即表示轮到本机（DECISIONS I73） */}
         </div>
         <div className="side side-right">
           <SeatView p={seatByRel(1)} rel="right" played={playedOf(seatByRel(1))} passed={s.table.passedSeats.includes(seatByRel(1).seatNo)} compact />
