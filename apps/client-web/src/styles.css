@@ -165,6 +165,20 @@ button.ghost {
   backdrop-filter: blur(6px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
+/* 牌桌内：状态栏浮动并与对家卡片共用同一行（透明叠放，DECISIONS I85） */
+.topbar.in-game {
+  background: transparent;
+  backdrop-filter: none;
+  border-bottom: none;
+  pointer-events: none; /* 容器不拦事件，对家卡片透出可见 */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+.topbar.in-game > * {
+  pointer-events: auto;
+}
+.topbar.in-game > .spacer {
+  pointer-events: none; /* 中间留白区让对家卡片透出 */
+}
 .topbar .score {
   display: inline-flex;
   align-items: center;
@@ -209,19 +223,14 @@ button.ghost {
 .table {
   flex: 1;
   min-height: 0;
-  /* 顶部为浮动状态栏预留空间（与其高度一致） */
-  padding-top: 44px;
-  /* 五行布局（DECISIONS I66）：状态栏在最外层；
-     第 2 行 对家（独立）| 第 3 行 左右玩家+中央出牌区 | 第 4 行 本机信息 | 第 5 行 本机手牌 */
   display: grid;
-  /* 三行：对家 | 左右+出牌区 | 本机牌面（吃掉全部剩余高度，底部不留空白，DECISIONS I84） */
+  /* 三行：对家 | 左右+出牌区 | 本机牌面（浮动状态栏与对家同一行，DECISIONS I85） */
   grid-template-rows:
-    auto                                       /* 对家：内容自适应 */
+    auto                                       /* 对家：内容自适应（与浮动状态栏同排）*/
     minmax(150px, 1fr)                         /* 左右 + 出牌区（最小高度加大）*/
     minmax(140px, 2fr);                        /* 本机牌面（弹性主体，撑到底）*/
   gap: 4px;
-  /* 顶部为浮动状态栏预留空间（与其高度一致，DECISIONS I85） */
-  padding: 44px 10px 6px;
+  padding: 2px 10px 6px;
 }
 .zone {
   min-height: 0;
@@ -229,6 +238,8 @@ button.ghost {
 .zone-partner {
   display: flex;
   justify-content: center;
+  align-items: center;
+  min-height: 44px; /* 与浮动状态栏同高（同一行，DECISIONS I85） */
 }
 .zone-middle {
   display: grid;
@@ -264,6 +275,17 @@ button.ghost {
 }
 .seat-partner {
   min-width: 260px;
+}
+.zone-partner .seat-partner {
+  max-width: 52%;
+  min-width: 0;
+  width: fit-content;
+}
+.zone-partner .seat-partner .nick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 12em;
 }
 .seat-left,
 .seat-right {
@@ -842,7 +864,19 @@ button.ghost {
       minmax(110px, 1fr)
       minmax(90px, 2fr);
     gap: 3px;
-    padding: 40px 8px 4px;
+    padding: 2px 8px 4px;
+  }
+  .zone-partner {
+    min-height: 40px;
+  }
+  .topbar {
+    height: 40px;
+    gap: 8px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .topbar .net {
+    display: none; /* 窄屏隐藏云端说明，给对家卡片留位置 */
   }
   .zone-middle .played,
   .seat .played {

@@ -44,6 +44,19 @@ describe("styles.css 完整性", () => {
     expect(topbar).not.toContain("flex:0 0");
   });
 
+  it("状态栏与对家同一行：牌桌不为其预留顶部空白、对家行与状态栏同高", () => {
+    const table = styles.match(/^\.table\s*\{[^}]*\}/m)?.[0] ?? "";
+    // 不再为浮动状态栏预留 44px 顶部空白
+    expect(table).not.toContain("padding-top: 44px");
+    expect(table).not.toMatch(/padding:\s*44px/);
+    const partner = styles.match(/^\.zone-partner\s*\{[^}]*\}/m)?.[0] ?? "";
+    expect(partner.replace(/\s+/g, " ")).toContain("min-height: 44px");
+    // 牌桌内状态栏透明叠放（对家卡片透出），且容器不拦截点击
+    const inGame = styles.match(/^\.topbar\.in-game\s*\{[^}]*\}/m)?.[0] ?? "";
+    expect(inGame.replace(/\s+/g, " ")).toContain("background: transparent");
+    expect(inGame.replace(/\s+/g, " ")).toContain("pointer-events: none");
+  });
+
   it("牌桌网格为三行（对家/出牌区/本机牌面），底部不留空行", () => {
     const table = styles.match(/^\.table\s*\{[^}]*\}/m)?.[0] ?? "";
     const rows = (table.match(/minmax\([^)]*\)|auto/g) ?? []).length;

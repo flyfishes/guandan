@@ -131,7 +131,7 @@ export default function App() {
 
 function TopBar({ view, connected, onHome }: { view: ViewSnapshot | null; connected: boolean; onHome: () => void }) {
   return (
-    <div className="topbar">
+    <div className={`topbar ${view ? "in-game" : ""}`}>
       {view ? (
         <>
           <span className={`score us ${view.matchInfo.attackTeam === view.players[view.viewerSeat]!.team ? "attack" : ""}`}>
