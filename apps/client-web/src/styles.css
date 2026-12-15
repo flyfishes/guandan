@@ -321,8 +321,12 @@ button.ghost {
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
-  min-height: 62px;
   align-items: center;
+  /* 仅承载“不要”气泡；空时塌陷，不再显示空的出牌框（DECISIONS I74） */
+  min-height: 0;
+}
+.seat .played:empty {
+  display: none;
 }
 .seat .played .card {
   --card-w: 38px;
@@ -332,9 +336,6 @@ button.ghost {
   .seat .played .card {
     --card-w: 30px;
     --card-h: 42px;
-  }
-  .seat .played {
-    min-height: 46px;
   }
 }
 .seat .played .pass {
@@ -369,18 +370,6 @@ button.ghost {
 }
 .center .banner b {
   color: var(--gold);
-}
-/* 对家座位在中央列：横向紧凑（姓名+徽标在上、出牌在下） */
-.zone-partner .seat-partner {
-  flex-direction: row;
-  align-items: center;
-  gap: 14px;
-  width: min(640px, 94%);
-  padding: 4px 12px;
-}
-.zone-partner .seat-partner .played {
-  min-height: 44px;
-  margin-left: auto;
 }
 
 .center .round-info {
@@ -874,7 +863,6 @@ button.ghost {
   }
   .seat .played {
     gap: 2px;
-    min-height: 40px;
   }
   .seat .played .card {
     --card-w: 26px;
@@ -910,7 +898,8 @@ button.ghost {
     padding: 3px 4px 4px;
   }
   .hand .card,
-  .me-bar .played .card {
+  /* 已废弃（me-bar 不再渲染牌面）
+.me-bar .played .card {
     --card-w: 42px;
     --card-h: 58px;
   }
@@ -918,19 +907,7 @@ button.ghost {
     font-size: 13px;
     padding: 1px 8px;
   }
-  /* 对家座位在中央列：横向紧凑（姓名+徽标在上、出牌在下） */
-.zone-partner .seat-partner {
-  flex-direction: row;
-  align-items: center;
-  gap: 14px;
-  width: min(640px, 94%);
-  padding: 4px 12px;
-}
-.zone-partner .seat-partner .played {
-  min-height: 44px;
-  margin-left: auto;
-}
-
+  
 .center .round-info {
     font-size: 12px;
   }
