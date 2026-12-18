@@ -57,7 +57,7 @@ DECISIONS.md           实现决策与问题追踪（人工确认项的推荐处
 ## 测试
 
 ```bash
-pnpm test              # 全部 350 个测试
+pnpm test              # 全部 357 个测试
 pnpm typecheck         # 类型检查
 pnpm test:e2e          # 仅端到端（真实 WebSocket）
 pnpm smoke:web         # 对运行中的服务做冒烟（需先 pnpm start）
@@ -66,11 +66,30 @@ pnpm smoke:web         # 对运行中的服务做冒烟（需先 pnpm start）
 | 包 | 测试数 | 覆盖 |
 | --- | ---: | --- |
 | `packages/protocol` | 9 | 信封校验、编解码 |
-| `packages/play-center-core` | 142 | 牌型/逢人配/压制、进还贡/抗贡、接风/双下/过 A、超时托管、迁移、三档 AI（形势判断/配合/记牌器/自对弈基准）、性能指标 |
+| `packages/play-center-core` | 149 | 牌型/逢人配/压制、进还贡/抗贡、接风/双下/过 A、超时托管、迁移、三档 AI（形势判断/配合/记牌器/自对弈基准）、性能指标 |
 | `services/play-center-server` | 25 | 生命周期、超时、托管/取消托管状态机、Bot 延迟、幂等、追帧/补发、脱敏、录像 |
 | `services/game-center` | 65 | 鉴权、昵称同步、房间、匹配、自动开局、Host 选举、结算、HTTP/WS 网关 |
 | `apps/client-web` | 94 | `(epoch, seqNo)` 规则、相对倒计时、理牌、牌桌交互、进还贡防呆、大厅建房/加电脑/自动开局流程 |
 | `tests/e2e` | 15 | 1 真人整场、4 真人整场、排位匹配、昵称同步、断线重连、操作拒绝、进还贡全链路（服务端与客户端视图串联） |
+
+## AI 自对弈评测
+
+架构与分阶段设计方案见 `doc/ai-self-play-design.md`，离线对弈场见 `tools/ai-arena/README.md`。
+
+```bash
+pnpm build:ai          # 构建 core + ai-arena
+pnpm ai:seeds          # 生成/确认冻结种子集
+pnpm ai:baseline -- --workers 32   # holdout 三档基线（约 8 分钟）
+```
+
+当前基线（holdout 1000 seeds，复式 2000 局/对阵）：整场 MASTER vs MEDIUM 胜率 93.8%、
+MASTER vs EASY 99.0%、MEDIUM vs EASY 97.0%；结果与统计口径见 `tools/ai-arena/results/baseline.json`。
+阶段 1 前（旧 MASTER）的基线保留在 `baseline-pre-stage1.json`（整场 MASTER vs MEDIUM 59.5%）。
+启发式参数集中在 `packages/play-center-core/src/bot-params.ts`，搜索与验收不再改代码改权重。
+
+阶段 1 参数搜索已完成并在 holdout 整场复核：候选对旧 MASTER 90.5%、对 MEDIUM 93.8%
+（1000 seeds 复式，0 中止）；候选已提升为生产 MASTER 默认参数并重跑 baseline。
+详情与消融见 `tools/ai-arena/results/stage1-report.md`。
 
 ## 实现过程中发现并修复的参考实现问题
 

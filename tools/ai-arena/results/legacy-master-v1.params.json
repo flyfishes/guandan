@@ -1,0 +1,13 @@
+{
+  "followWeightCost": 0.5,
+  "leadWeightCost": 0.5,
+  "handControlValue": 35,
+  "handIsolatedSingleCost": 5,
+  "pressureWeightBonus": 0.6,
+  "passDeltaLimit": -12,
+  "partnerPassMainWeight": 12,
+  "partnerPassRemaining": 4,
+  "endgameGroups": 2,
+  "avoidPenalty": 120,
+  "partnerHeadLengthBonus": 1.5
+}

@@ -1,0 +1,11 @@
+{
+  "name": "master-vs-medium-holdout",
+  "seeds": "../seeds/holdout.json",
+  "mode": "full-match",
+  "a": { "label": "MASTER", "difficulty": "MASTER" },
+  "b": { "label": "MEDIUM", "difficulty": "MEDIUM" },
+  "duplicate": true,
+  "workers": 16,
+  "bootstrapSamples": 2000,
+  "output": "../results/master-vs-medium.holdout.json"
+}

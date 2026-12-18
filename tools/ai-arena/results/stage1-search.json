@@ -1,0 +1,382 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-18T03:30:07.477Z",
+  "job": {
+    "name": "stage1-master-v1",
+    "seeds": "../seeds/validation.json",
+    "mode": "single-round",
+    "candidate": {
+      "label": "MASTER-tuned",
+      "difficulty": "MASTER"
+    },
+    "pool": [
+      {
+        "label": "MASTER",
+        "difficulty": "MASTER",
+        "weight": 0.7
+      },
+      {
+        "label": "MEDIUM",
+        "difficulty": "MEDIUM",
+        "weight": 0.3
+      }
+    ],
+    "generations": 5,
+    "population": 16,
+    "seedCount": 100,
+    "workers": 32,
+    "mutationRate": 0.18,
+    "initialSigma": 0.12,
+    "minImprovement": 0.004,
+    "bootstrapSamples": 200,
+    "randomSeed": 20261218,
+    "output": "../results/stage1-search.json"
+  },
+  "seedCountUsed": 100,
+  "baseline": {
+    "params": {
+      "handBombValue": 100,
+      "handControlValue": 35,
+      "handTurnCost": 12,
+      "handIsolatedSingleCost": 5,
+      "followWeightCost": 0.5,
+      "leadWeightCost": 0.5,
+      "pressureWeightBonus": 0.6,
+      "passDeltaLimit": -12,
+      "partnerFollowMinDelta": 0,
+      "partnerPassMainWeight": 12,
+      "partnerPassRemaining": 4,
+      "partnerFeedMaxRemaining": 3,
+      "feedBonus": 30,
+      "bombLeadPenalty": 80,
+      "bombOpponentRemaining": 4,
+      "bombLongPatternMinLength": 5,
+      "bombFinishGroups": 1,
+      "endgameGroups": 2,
+      "avoidPenalty": 120,
+      "avoidSingleWeightBonus": 0.6,
+      "partnerHeadLengthBonus": 1.5,
+      "emergencyRemaining": 2,
+      "pressureRemaining": 4
+    },
+    "score": 0.509,
+    "opponents": [
+      {
+        "label": "MASTER",
+        "difficulty": "MASTER",
+        "weight": 0.7,
+        "winRate": 0.5,
+        "games": 200
+      },
+      {
+        "label": "MEDIUM",
+        "difficulty": "MEDIUM",
+        "weight": 0.3,
+        "winRate": 0.53,
+        "games": 200
+      }
+    ]
+  },
+  "best": {
+    "params": {
+      "handBombValue": 100,
+      "handControlValue": 23.493591334642897,
+      "handTurnCost": 12,
+      "handIsolatedSingleCost": 3.7228193773548153,
+      "followWeightCost": 0.5,
+      "leadWeightCost": 0.43416080019116426,
+      "pressureWeightBonus": 0.5648863611676574,
+      "passDeltaLimit": -14.545729109502096,
+      "partnerFollowMinDelta": 0,
+      "partnerPassMainWeight": 10,
+      "partnerPassRemaining": 3,
+      "partnerFeedMaxRemaining": 3,
+      "feedBonus": 30,
+      "bombLeadPenalty": 80,
+      "bombOpponentRemaining": 4,
+      "bombLongPatternMinLength": 5,
+      "bombFinishGroups": 1,
+      "endgameGroups": 1,
+      "avoidPenalty": 153.45744603467134,
+      "avoidSingleWeightBonus": 0.6,
+      "partnerHeadLengthBonus": 1.3696453047234465,
+      "emergencyRemaining": 2,
+      "pressureRemaining": 4
+    },
+    "score": 0.6829999999999999,
+    "opponents": [
+      {
+        "label": "MASTER",
+        "difficulty": "MASTER",
+        "weight": 0.7,
+        "winRate": 0.68,
+        "games": 200
+      },
+      {
+        "label": "MEDIUM",
+        "difficulty": "MEDIUM",
+        "weight": 0.3,
+        "winRate": 0.69,
+        "games": 200
+      }
+    ]
+  },
+  "generations": [
+    {
+      "generation": 1,
+      "sigma": 0.13799999999999998,
+      "evaluations": 16,
+      "bestInGeneration": {
+        "params": {
+          "handBombValue": 100,
+          "handControlValue": 37.39725739995879,
+          "handTurnCost": 12,
+          "handIsolatedSingleCost": 5,
+          "followWeightCost": 0.5,
+          "leadWeightCost": 0.5,
+          "pressureWeightBonus": 0.6,
+          "passDeltaLimit": -12,
+          "partnerFollowMinDelta": 0,
+          "partnerPassMainWeight": 12,
+          "partnerPassRemaining": 4,
+          "partnerFeedMaxRemaining": 3,
+          "feedBonus": 30,
+          "bombLeadPenalty": 80,
+          "bombOpponentRemaining": 4,
+          "bombLongPatternMinLength": 5,
+          "bombFinishGroups": 1,
+          "endgameGroups": 2,
+          "avoidPenalty": 134.8255364641194,
+          "avoidSingleWeightBonus": 0.6,
+          "partnerHeadLengthBonus": 1.5,
+          "emergencyRemaining": 2,
+          "pressureRemaining": 4
+        },
+        "score": 0.5325,
+        "opponents": [
+          {
+            "label": "MASTER",
+            "difficulty": "MASTER",
+            "weight": 0.7,
+            "winRate": 0.525,
+            "games": 200
+          },
+          {
+            "label": "MEDIUM",
+            "difficulty": "MEDIUM",
+            "weight": 0.3,
+            "winRate": 0.55,
+            "games": 200
+          }
+        ]
+      },
+      "accepted": true,
+      "bestScore": 0.5325
+    },
+    {
+      "generation": 2,
+      "sigma": 0.15869999999999998,
+      "evaluations": 16,
+      "bestInGeneration": {
+        "params": {
+          "handBombValue": 100,
+          "handControlValue": 37.39725739995879,
+          "handTurnCost": 12,
+          "handIsolatedSingleCost": 3.7228193773548153,
+          "followWeightCost": 0.5,
+          "leadWeightCost": 0.5204993523282396,
+          "pressureWeightBonus": 0.6,
+          "passDeltaLimit": -14.545729109502096,
+          "partnerFollowMinDelta": 0,
+          "partnerPassMainWeight": 12,
+          "partnerPassRemaining": 4,
+          "partnerFeedMaxRemaining": 3,
+          "feedBonus": 30,
+          "bombLeadPenalty": 80,
+          "bombOpponentRemaining": 4,
+          "bombLongPatternMinLength": 5,
+          "bombFinishGroups": 1,
+          "endgameGroups": 1,
+          "avoidPenalty": 134.8255364641194,
+          "avoidSingleWeightBonus": 0.6,
+          "partnerHeadLengthBonus": 1.3696453047234465,
+          "emergencyRemaining": 2,
+          "pressureRemaining": 4
+        },
+        "score": 0.546,
+        "opponents": [
+          {
+            "label": "MASTER",
+            "difficulty": "MASTER",
+            "weight": 0.7,
+            "winRate": 0.54,
+            "games": 200
+          },
+          {
+            "label": "MEDIUM",
+            "difficulty": "MEDIUM",
+            "weight": 0.3,
+            "winRate": 0.56,
+            "games": 200
+          }
+        ]
+      },
+      "accepted": true,
+      "bestScore": 0.546
+    },
+    {
+      "generation": 3,
+      "sigma": 0.18250499999999997,
+      "evaluations": 16,
+      "bestInGeneration": {
+        "params": {
+          "handBombValue": 100,
+          "handControlValue": 37.39725739995879,
+          "handTurnCost": 12,
+          "handIsolatedSingleCost": 3.7228193773548153,
+          "followWeightCost": 0.5,
+          "leadWeightCost": 0.43416080019116426,
+          "pressureWeightBonus": 0.5648863611676574,
+          "passDeltaLimit": -14.545729109502096,
+          "partnerFollowMinDelta": 0,
+          "partnerPassMainWeight": 12,
+          "partnerPassRemaining": 4,
+          "partnerFeedMaxRemaining": 3,
+          "feedBonus": 30,
+          "bombLeadPenalty": 80,
+          "bombOpponentRemaining": 4,
+          "bombLongPatternMinLength": 5,
+          "bombFinishGroups": 1,
+          "endgameGroups": 1,
+          "avoidPenalty": 134.8255364641194,
+          "avoidSingleWeightBonus": 0.6,
+          "partnerHeadLengthBonus": 1.3696453047234465,
+          "emergencyRemaining": 2,
+          "pressureRemaining": 4
+        },
+        "score": 0.571,
+        "opponents": [
+          {
+            "label": "MASTER",
+            "difficulty": "MASTER",
+            "weight": 0.7,
+            "winRate": 0.565,
+            "games": 200
+          },
+          {
+            "label": "MEDIUM",
+            "difficulty": "MEDIUM",
+            "weight": 0.3,
+            "winRate": 0.585,
+            "games": 200
+          }
+        ]
+      },
+      "accepted": true,
+      "bestScore": 0.571
+    },
+    {
+      "generation": 4,
+      "sigma": 0.20988074999999995,
+      "evaluations": 16,
+      "bestInGeneration": {
+        "params": {
+          "handBombValue": 100,
+          "handControlValue": 37.39725739995879,
+          "handTurnCost": 12,
+          "handIsolatedSingleCost": 3.7228193773548153,
+          "followWeightCost": 0.5,
+          "leadWeightCost": 0.43416080019116426,
+          "pressureWeightBonus": 0.5648863611676574,
+          "passDeltaLimit": -14.545729109502096,
+          "partnerFollowMinDelta": 0,
+          "partnerPassMainWeight": 10,
+          "partnerPassRemaining": 4,
+          "partnerFeedMaxRemaining": 3,
+          "feedBonus": 30,
+          "bombLeadPenalty": 80,
+          "bombOpponentRemaining": 4,
+          "bombLongPatternMinLength": 5,
+          "bombFinishGroups": 1,
+          "endgameGroups": 1,
+          "avoidPenalty": 153.45744603467134,
+          "avoidSingleWeightBonus": 0.6,
+          "partnerHeadLengthBonus": 1.3696453047234465,
+          "emergencyRemaining": 2,
+          "pressureRemaining": 4
+        },
+        "score": 0.5994999999999999,
+        "opponents": [
+          {
+            "label": "MASTER",
+            "difficulty": "MASTER",
+            "weight": 0.7,
+            "winRate": 0.595,
+            "games": 200
+          },
+          {
+            "label": "MEDIUM",
+            "difficulty": "MEDIUM",
+            "weight": 0.3,
+            "winRate": 0.61,
+            "games": 200
+          }
+        ]
+      },
+      "accepted": true,
+      "bestScore": 0.5994999999999999
+    },
+    {
+      "generation": 5,
+      "sigma": 0.24136286249999991,
+      "evaluations": 16,
+      "bestInGeneration": {
+        "params": {
+          "handBombValue": 100,
+          "handControlValue": 23.493591334642897,
+          "handTurnCost": 12,
+          "handIsolatedSingleCost": 3.7228193773548153,
+          "followWeightCost": 0.5,
+          "leadWeightCost": 0.43416080019116426,
+          "pressureWeightBonus": 0.5648863611676574,
+          "passDeltaLimit": -14.545729109502096,
+          "partnerFollowMinDelta": 0,
+          "partnerPassMainWeight": 10,
+          "partnerPassRemaining": 3,
+          "partnerFeedMaxRemaining": 3,
+          "feedBonus": 30,
+          "bombLeadPenalty": 80,
+          "bombOpponentRemaining": 4,
+          "bombLongPatternMinLength": 5,
+          "bombFinishGroups": 1,
+          "endgameGroups": 1,
+          "avoidPenalty": 153.45744603467134,
+          "avoidSingleWeightBonus": 0.6,
+          "partnerHeadLengthBonus": 1.3696453047234465,
+          "emergencyRemaining": 2,
+          "pressureRemaining": 4
+        },
+        "score": 0.6829999999999999,
+        "opponents": [
+          {
+            "label": "MASTER",
+            "difficulty": "MASTER",
+            "weight": 0.7,
+            "winRate": 0.68,
+            "games": 200
+          },
+          {
+            "label": "MEDIUM",
+            "difficulty": "MEDIUM",
+            "weight": 0.3,
+            "winRate": 0.69,
+            "games": 200
+          }
+        ]
+      },
+      "accepted": true,
+      "bestScore": 0.6829999999999999
+    }
+  ],
+  "durationSeconds": 888.18
+}

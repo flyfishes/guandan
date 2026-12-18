@@ -1,0 +1,16 @@
+{
+  "name": "@guandan/ai-arena",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "掼蛋 AI 离线对弈场：复式评测、自对弈数据采集与参数搜索",
+  "main": "./dist/cli.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "generate-seeds": "node dist/cli.js generate-seeds",
+    "baseline": "node dist/cli.js baseline",
+    "eval": "node dist/cli.js eval",
+    "search": "node dist/cli.js search"
+  }
+}

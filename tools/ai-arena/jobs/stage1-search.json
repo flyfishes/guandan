@@ -1,0 +1,57 @@
+{
+  "name": "stage1-master-v1",
+  "seeds": "../seeds/validation.json",
+  "mode": "single-round",
+  "candidate": {
+    "label": "MASTER-tuned",
+    "difficulty": "MASTER"
+  },
+  "pool": [
+    {
+      "label": "MASTER",
+      "difficulty": "MASTER",
+      "weight": 0.7,
+      "params": {
+        "followWeightCost": 0.5,
+        "leadWeightCost": 0.5,
+        "handControlValue": 35,
+        "handIsolatedSingleCost": 5,
+        "pressureWeightBonus": 0.6,
+        "passDeltaLimit": -12,
+        "partnerPassMainWeight": 12,
+        "partnerPassRemaining": 4,
+        "endgameGroups": 2,
+        "avoidPenalty": 120,
+        "partnerHeadLengthBonus": 1.5
+      }
+    },
+    {
+      "label": "MEDIUM",
+      "difficulty": "MEDIUM",
+      "weight": 0.3
+    }
+  ],
+  "generations": 5,
+  "population": 16,
+  "seedCount": 100,
+  "workers": 32,
+  "mutationRate": 0.18,
+  "initialSigma": 0.12,
+  "minImprovement": 0.004,
+  "bootstrapSamples": 200,
+  "randomSeed": 20261218,
+  "output": "../results/stage1-search.json",
+  "baseParams": {
+    "followWeightCost": 0.5,
+    "leadWeightCost": 0.5,
+    "handControlValue": 35,
+    "handIsolatedSingleCost": 5,
+    "pressureWeightBonus": 0.6,
+    "passDeltaLimit": -12,
+    "partnerPassMainWeight": 12,
+    "partnerPassRemaining": 4,
+    "endgameGroups": 2,
+    "avoidPenalty": 120,
+    "partnerHeadLengthBonus": 1.5
+  }
+}

@@ -28,7 +28,16 @@ import { DEFAULT_RULE_CONFIG } from "./types.js";
 import { canBeatPattern, evaluateHand } from "./evaluator.js";
 import { createDeck, createRng } from "./deck.js";
 import { assignDoubleTributeTargets, firstLeaderAfterTribute, getEligibleReturnCards, getEligibleTributeCards, isAntiTribute } from "./tribute.js";
-import { decidePlayFromObservation, decideReturn, decideTribute, observeForBot } from "./bot-engine.js";
+import {
+  decidePlayFromObservation,
+  decideReturn,
+  decideTribute,
+  observeForBot,
+  resolveBotParams,
+  type BotDecision,
+  type BotParams,
+} from "./bot-engine.js";
+import type { BotObservation } from "./bot-observation.js";
 
 export { DEFAULT_RULE_CONFIG };
 
@@ -54,8 +63,25 @@ export interface EngineOptions {
   rules?: Partial<RuleConfig>;
   /** Bot 决策随机源（默认使用种子化 RNG，保证可回放） */
   rng?: () => number;
+  /**
+   * 独立的 Bot 决策随机源（可选）。未提供时沿用 rng，保持历史行为；
+   * 离线对弈场用它把“发牌随机”和“Bot 随机决策”解耦，保证复式发牌一致。
+   */
+  botRng?: () => number;
+  /** 按座位覆盖 Bot 启发式参数（离线调参/对弈场使用，生产不传即为默认值） */
+  botParams?: Readonly<Record<number, Partial<BotParams>>>;
+  /** Bot 出牌决策观察回调（离线采集训练数据使用） */
+  onBotDecision?: (trace: BotDecisionTrace) => void;
   /** 当前时间来源（用于 turnDeadlineMs），默认 Date.now */
   now?: () => number;
+}
+
+export interface BotDecisionTrace {
+  seatNo: number;
+  roundNo: number;
+  levelRank: number;
+  observation: BotObservation;
+  decision: BotDecision;
 }
 
 export type RejectCodeType = (typeof RejectCode)[keyof typeof RejectCode];
@@ -65,6 +91,9 @@ export class PlayCenterEngine {
   private readonly rules: RuleConfig;
   private outbox: GameEvent[] = [];
   private readonly rng: () => number;
+  private readonly botRng: () => number;
+  private readonly botParams: Readonly<Record<number, Partial<BotParams>>>;
+  private readonly onBotDecision: ((trace: BotDecisionTrace) => void) | undefined;
   private readonly now: () => number;
 
   public constructor(
@@ -93,6 +122,9 @@ export class PlayCenterEngine {
     }
     const seed = Math.floor(Math.random() * 2 ** 31);
     this.rng = options.rng ?? createRng(seed);
+    this.botRng = options.botRng ?? this.rng;
+    this.botParams = options.botParams ?? {};
+    this.onBotDecision = options.onBotDecision;
     this.ctx = {
       matchId,
       roomId,
@@ -231,7 +263,7 @@ export class PlayCenterEngine {
       case "EVT_START_NEXT_ROUND": {
         if (this.ctx.matchState !== "MATCH_ACTIVE") return this.reject("WRONG_STATE", "当前不在局间阶段");
         if (this.ctx.roundState !== "R_ROUND_OVER") return this.reject("WRONG_STATE", "当前不在局间结算阶段");
-        return this.startNewRound(this.ctx.roundNo + 1, 0, undefined);
+        return this.startNewRound(this.ctx.roundNo + 1, 0, evt.seed);
       }
       case "EVT_TOGGLE_HOSTAGE": {
         const meta = this.ctx.seatMeta[evt.seatNo];
@@ -653,23 +685,31 @@ export class PlayCenterEngine {
     if (!meta.isBot && !meta.isHostage && !force) {
       return this.reject("NOT_ALLOWED", "目标座位非 AI 或未开启托管");
     }
+    const params = resolveBotParams(meta.botDifficulty, this.botParams[targetSeat]);
     if (this.ctx.roundState === "R_TRIBUTE_WAIT") {
       const task = this.ctx.tributeTasks.find((t) => t.fromSeat === targetSeat && !t.tributedCard);
       if (!task) return this.reject("NO_SUCH_TASK", "当前无需 AI 进贡");
-      const card = decideTribute(this.ctx.hands[targetSeat]!, this.ctx.levelRank);
+      const card = decideTribute(this.ctx.hands[targetSeat]!, this.ctx.levelRank, params);
       return this.handleSubmitTribute({ type: "EVT_SUBMIT_TRIBUTE", seatNo: targetSeat, cardId: card.id, turnSeq: this.ctx.turnSeq });
     }
     if (this.ctx.roundState === "R_RETURN_TRIBUTE_WAIT") {
       const task = this.ctx.tributeTasks.find((t) => t.toSeat === targetSeat && !t.returnedCard);
       if (!task) return this.reject("NO_SUCH_TASK", "当前无需 AI 还贡");
-      const card = decideReturn(this.ctx.hands[targetSeat]!, this.ctx.levelRank);
+      const card = decideReturn(this.ctx.hands[targetSeat]!, this.ctx.levelRank, params);
       return this.handleSubmitReturnTribute({ type: "EVT_SUBMIT_RETURN_TRIBUTE", seatNo: targetSeat, cardId: card.id, turnSeq: this.ctx.turnSeq });
     }
     if (this.ctx.roundState === "R_PLAYING") {
       if (targetSeat !== this.ctx.currentTurnSeat) return this.reject("NOT_YOUR_TURN", "尚未轮到该 AI 出牌");
       // 只把公开信息观察对象交给 AI（防作弊的结构性约束，DECISIONS I88）
       const observation = observeForBot(this.ctx, targetSeat);
-      const decision = decidePlayFromObservation(observation, this.rng);
+      const decision = decidePlayFromObservation(observation, this.botRng, params);
+      this.onBotDecision?.({
+        seatNo: targetSeat,
+        roundNo: this.ctx.roundNo,
+        levelRank: this.ctx.levelRank,
+        observation,
+        decision,
+      });
       return decision.isPass
         ? this.handlePlayingEvent({ type: "EVT_PASS_TURN", seatNo: targetSeat, turnSeq: this.ctx.turnSeq }, byTimeout)
         : this.handlePlayingEvent({ type: "EVT_PLAY_CARDS", seatNo: targetSeat, cardIds: decision.cardIds, turnSeq: this.ctx.turnSeq }, byTimeout);

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-18T03:37:12.432Z",
+  "job": {
+    "name": "stage1-tuned-vs-master-holdout",
+    "seedsFile": "/home/ubuntu/orinNx/guandan/tools/ai-arena/seeds/holdout.json",
+    "seedsName": "holdout",
+    "mode": "full-match",
+    "duplicate": true,
+    "a": {
+      "label": "MASTER-tuned",
+      "difficulty": "MASTER",
+      "params": {
+        "handBombValue": 100,
+        "handControlValue": 23.493591334642897,
+        "handTurnCost": 12,
+        "handIsolatedSingleCost": 3.7228193773548153,
+        "followWeightCost": 0.5,
+        "leadWeightCost": 0.43416080019116426,
+        "pressureWeightBonus": 0.5648863611676574,
+        "passDeltaLimit": -14.545729109502096,
+        "partnerFollowMinDelta": 0,
+        "partnerPassMainWeight": 10,
+        "partnerPassRemaining": 3,
+        "partnerFeedMaxRemaining": 3,
+        "feedBonus": 30,
+        "bombLeadPenalty": 80,
+        "bombOpponentRemaining": 4,
+        "bombLongPatternMinLength": 5,
+        "bombFinishGroups": 1,
+        "endgameGroups": 1,
+        "avoidPenalty": 153.45744603467134,
+        "avoidSingleWeightBonus": 0.6,
+        "partnerHeadLengthBonus": 1.3696453047234465,
+        "emergencyRemaining": 2,
+        "pressureRemaining": 4
+      }
+    },
+    "b": {
+      "label": "MASTER",
+      "difficulty": "MASTER"
+    },
+    "workers": 32,
+    "seedCount": 1000,
+    "maxRounds": null,
+    "maxStepsPerRound": null
+  },
+  "report": {
+    "jobName": "stage1-tuned-vs-master-holdout",
+    "mode": "full-match",
+    "aLabel": "MASTER-tuned",
+    "bLabel": "MASTER",
+    "duplicate": true,
+    "seedCount": 1000,
+    "gameCount": 2000,
+    "abortedGames": 0,
+    "winsA": 1811,
+    "winRateA": 0.9055,
+    "winRate95Wilson": {
+      "lower": 0.8918912091403923,
+      "upper": 0.9175540655145114
+    },
+    "winRate95Bootstrap": {
+      "lower": 0.893,
+      "upper": 0.9175
+    },
+    "avgGainA": 15.768,
+    "avgGainB": 6.7055,
+    "avgGainDelta": 9.0625,
+    "gainDelta95Bootstrap": {
+      "lower": 8.815,
+      "upper": 9.3035375
+    },
+    "roundWinRateA": 0.7031391351546952,
+    "avgRoundsPerGame": 11.054,
+    "avgStepsPerGame": 1149.2885,
+    "bootstrapSamples": 2000
+  }
+}

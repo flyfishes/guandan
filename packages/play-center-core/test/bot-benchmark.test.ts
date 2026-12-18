@@ -1,85 +1,172 @@
 /**
- * AI 自对弈基准（DECISIONS I89 / doc/Algorithm.md 第四节）。
+ * AI 自对弈统计基准（DECISIONS I91）。
  *
- * 目的：验证 AI 优化确实带来可量化的强度提升，避免“改了一堆启发式但棋力没变”。
- * 方法：固定种子发牌（EVT_START_MATCH 的 seed），单局（第一局）全 Bot 自对弈；
- *       强队分别坐 team0（座位 0/2）与 team1（座位 1/3）各跑一遍，抵消座位/首出偏差。
+ * 目的：验证 AI 优化带来可量化的强度提升，并给出置信区间，避免用 160 局的
+ * 点估计（标准误约 ±4%）判断 52.5% 这类噪声级差异。
  *
- * 当前实测（n=40 × 2 个 seed 段 × 双向 = 160 局/对阵，2026-12）：
- *   MEDIUM vs EASY  ≈ 68%（目标 ≥55%）
- *   MASTER vs EASY  ≈ 70%（目标 ≥55%）
- *   MASTER vs MEDIUM ≈ 52.5%（目标 ≥55% 未达成：MEDIUM 已具备大部分新战术，
- *                     MASTER 的记牌器优势只影响残局/报单等少数局面；保留 45% 下限防回退）
+ * 方法：
+ *  - 固定种子发牌，复式（strong 分别坐 team0/team1 各跑一次）抵消座位/首出偏差；
+ *  - 单轮（一副牌）用于快速回归；整场（打到过 A）用于完整规则验证；
+ *  - 每个对阵 80 个 seed × 2 = 160 轮；以 seed 为簇做配对 bootstrap。
+ *  - 更高质量的门槛评测（1000 seeds、整场、JSONL 记录）见 tools/ai-arena，
+ *    由 `pnpm ai:baseline` 运行并写入 tools/ai-arena/results/baseline.json。
  */
 import { describe, expect, it } from "vitest";
-import { PlayCenterEngine } from "../src/state-machine.js";
+import { simulateDuplicate, type SimMode, type SimSeatConfig } from "../src/simulation.js";
 
 type Difficulty = "EASY" | "MEDIUM" | "MASTER";
 
-function runRound(strong: Difficulty, weak: Difficulty, strongTeam: 0 | 1, seed: number): boolean | null {
-  const seats = [0, 1, 2, 3].map((s) => ({
-    userId: `b${s}`,
-    isBot: true,
-    difficulty: (s % 2 === strongTeam ? strong : weak) as Difficulty,
-  }));
-  let st = seed;
-  const rng = () => {
-    st = (Math.imul(st, 1664525) + 1013904223) >>> 0;
-    return st / 4294967296;
-  };
-  const e = new PlayCenterEngine("m", "r", seats, { rng, now: () => 0 });
-  e.dispatch({ type: "EVT_START_MATCH", firstLeaderSeat: seed % 4, seed });
-  let snap = e.getSnapshot();
-  let guard = 0;
-  while (snap.roundState !== "R_ROUND_OVER" && snap.matchState === "MATCH_ACTIVE" && guard < 3000) {
-    e.dispatch({ type: "EVT_BOT_STEP", seatNo: snap.currentTurnSeat });
-    snap = e.getSnapshot();
-    guard++;
-  }
-  if (!snap.lastSettlement) return null;
-  return snap.lastSettlement.winTeam === strongTeam;
+interface Interval {
+  lower: number;
+  upper: number;
 }
 
-function winRate(strong: Difficulty, weak: Difficulty, n: number, seedBase: number): { wins: number; total: number; rate: number } {
+function wilson(wins: number, n: number, z = 1.959963984540054): Interval {
+  if (n <= 0) return { lower: 0, upper: 1 };
+  const p = wins / n;
+  const denom = 1 + (z * z) / n;
+  const center = (p + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return { lower: Math.max(0, center - half), upper: Math.min(1, center + half) };
+}
+
+function percentile(sorted: number[], p: number): number {
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo]!;
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (idx - lo);
+}
+
+/** 以 seed 为簇的配对 bootstrap（2 局/seed 作为一个整体重采样） */
+function clusterBootstrap(groups: boolean[][], samples = 2000): Interval {
+  let state = 0x1234abcd;
+  const rand = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  const rates: number[] = [];
+  for (let b = 0; b < samples; b++) {
+    let wins = 0;
+    let total = 0;
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[Math.floor(rand() * groups.length)]!;
+      wins += g.filter(Boolean).length;
+      total += g.length;
+    }
+    rates.push(total > 0 ? wins / total : 0);
+  }
+  rates.sort((a, b) => a - b);
+  return { lower: percentile(rates, 0.025), upper: percentile(rates, 0.975) };
+}
+
+function seedsFrom(base: number, n: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(base + i * 7919);
+  return out;
+}
+
+interface PairResult {
+  wins: number;
+  total: number;
+  rate: number;
+  wilson95: Interval;
+  bootstrap95: Interval;
+}
+
+function evalPair(strong: Difficulty, weak: Difficulty, seedList: readonly number[], mode: SimMode): PairResult {
+  const a: SimSeatConfig = { difficulty: strong };
+  const b: SimSeatConfig = { difficulty: weak };
+  const groups: boolean[][] = [];
   let wins = 0;
   let total = 0;
-  for (let i = 0; i < n; i++) {
-    const seed = seedBase + i * 7919;
-    for (const strongTeam of [0, 1] as const) {
-      const r = runRound(strong, weak, strongTeam, seed);
-      if (r === null) continue;
+  for (const seed of seedList) {
+    const group: boolean[] = [];
+    for (const { aTeam, result } of simulateDuplicate(a, b, seed, mode)) {
+      const won = !result.aborted && result.winnerTeam === aTeam;
+      group.push(won);
+      if (won) wins++;
       total++;
-      if (r) wins++;
     }
+    groups.push(group);
   }
-  return { wins, total, rate: total === 0 ? 0 : wins / total };
+  return {
+    wins,
+    total,
+    rate: total > 0 ? wins / total : 0,
+    wilson95: wilson(wins, total),
+    bootstrap95: clusterBootstrap(groups),
+  };
 }
 
-describe("AI 自对弈基准（DECISIONS I89）", () => {
-  it("MEDIUM / MASTER 明显强于 EASY；MASTER 不弱于 MEDIUM 的回归下限", () => {
-    let masterVsMedium = 0;
-    let mediumVsEasy = 0;
-    let masterVsEasy = 0;
-    let total = 0;
-    for (const base of [13, 997]) {
-      const a = winRate("MASTER", "MEDIUM", 40, base);
-      const b = winRate("MEDIUM", "EASY", 40, base);
-      const c = winRate("MASTER", "EASY", 40, base);
-      masterVsMedium += a.wins;
-      mediumVsEasy += b.wins;
-      masterVsEasy += c.wins;
-      total += a.total;
+function pct(x: number): string {
+  return `${(x * 100).toFixed(1)}%`;
+}
+
+describe("AI 自对弈统计基准（DECISIONS I91）", () => {
+  // 与旧基准相同的 80 个 seed（2 段 × 40），每 seed 复式两局 = 160 轮/对阵。
+  const seedList = [...seedsFrom(13, 40), ...seedsFrom(997, 40)];
+
+  it("单轮：强度阶梯明显，且输出置信区间（不再用点估计判噪声）", () => {
+    const masterVsMedium = evalPair("MASTER", "MEDIUM", seedList, "single-round");
+    const mediumVsEasy = evalPair("MEDIUM", "EASY", seedList, "single-round");
+    const masterVsEasy = evalPair("MASTER", "EASY", seedList, "single-round");
+
+    for (const [name, r] of [
+      ["MASTER>MEDIUM", masterVsMedium],
+      ["MEDIUM>EASY", mediumVsEasy],
+      ["MASTER>EASY", masterVsEasy],
+    ] as const) {
+      console.info(
+        `[AI 基准 single-round] ${name} ${pct(r.rate)} (${r.wins}/${r.total}) ` +
+          `Wilson95=[${pct(r.wilson95.lower)}, ${pct(r.wilson95.upper)}] ` +
+          `paired-bootstrap95=[${pct(r.bootstrap95.lower)}, ${pct(r.bootstrap95.upper)}]`,
+      );
     }
-    const mM = masterVsMedium / total;
-    const mE = mediumVsEasy / total;
-    const ME = masterVsEasy / total;
 
-    // 记录实际值，便于回归对比（console 仅在 vitest 详细输出中出现）
-    console.info(`[AI 基准] MASTER>MEDIUM ${(mM * 100).toFixed(1)}% | MEDIUM>EASY ${(mE * 100).toFixed(1)}% | MASTER>EASY ${(ME * 100).toFixed(1)}% (n=${total}/对阵)`);
+    // MEDIUM / MASTER 对 EASY 的 95% 置信下界应稳定高于 50%。
+    expect(mediumVsEasy.bootstrap95.lower, "MEDIUM 对 EASY 应显著强于 50%").toBeGreaterThan(0.5);
+    expect(masterVsEasy.bootstrap95.lower, "MASTER 对 EASY 应显著强于 50%").toBeGreaterThan(0.5);
 
-    expect(mE, "MEDIUM 对 EASY 胜率应 ≥ 55%").toBeGreaterThanOrEqual(0.55);
-    expect(ME, "MASTER 对 EASY 胜率应 ≥ 55%").toBeGreaterThanOrEqual(0.55);
-    // MASTER 对 MEDIUM 的 55% 目标未达成（实测约 52.5%），保留 45% 防回退下限
-    expect(mM, "MASTER 对 MEDIUM 不应明显弱于 MEDIUM").toBeGreaterThanOrEqual(0.45);
+    // MASTER vs MEDIUM 当前差距在噪声内：只做“不显著更弱”的非劣回归保护，
+    // 即置信区间包含 50%，且点估计不低于 45%。
+    expect(masterVsMedium.rate, "MASTER 对 MEDIUM 不应明显弱于 MEDIUM").toBeGreaterThanOrEqual(0.45);
+    expect(masterVsMedium.bootstrap95.upper, "MASTER 对 MEDIUM 的置信区间应覆盖 50%").toBeGreaterThanOrEqual(0.5);
   }, 240_000);
+
+  it("整场模式：能跑到过 A 结束，且复式结果稳定复现", () => {
+    const shortSeeds = seedList.slice(0, 2);
+    const a: SimSeatConfig = { difficulty: "MASTER" };
+    const b: SimSeatConfig = { difficulty: "EASY" };
+    const first = shortSeeds.flatMap((seed) =>
+      simulateDuplicate(a, b, seed, "full-match").map(({ aTeam, result }) => ({
+        seed,
+        aTeam,
+        winnerTeam: result.winnerTeam,
+        aborted: result.aborted,
+        stopReason: result.stopReason,
+        rounds: result.rounds.length,
+        finalTeamLevels: result.finalTeamLevels,
+      })),
+    );
+    const second = shortSeeds.flatMap((seed) =>
+      simulateDuplicate(a, b, seed, "full-match").map(({ aTeam, result }) => ({
+        seed,
+        aTeam,
+        winnerTeam: result.winnerTeam,
+        aborted: result.aborted,
+        stopReason: result.stopReason,
+        rounds: result.rounds.length,
+        finalTeamLevels: result.finalTeamLevels,
+      })),
+    );
+    expect(second).toEqual(first);
+    expect(first).toHaveLength(4);
+    for (const r of first) {
+      expect(r.aborted, "整场不应中止").toBe(false);
+      expect(r.stopReason, "整场应以过 A 结束").toBe("passed-a");
+      expect(r.winnerTeam, "整场应产生胜队").not.toBeNull();
+      expect(r.rounds, "整场至少打一轮").toBeGreaterThan(0);
+    }
+  }, 120_000);
 });

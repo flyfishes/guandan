@@ -19,7 +19,12 @@
     "dev:web": "pnpm --filter @guandan/client-web run dev",
     "start": "pnpm --filter @guandan/game-center run start",
     "smoke:web": "tsx scripts/smoke-web-client.ts",
-    "start:static": "PORT=3000 STATIC_DIR=apps/client-web/dist node services/game-center/dist/main.js"
+    "start:static": "PORT=3000 STATIC_DIR=apps/client-web/dist node services/game-center/dist/main.js",
+    "build:ai": "pnpm --filter @guandan/play-center-core run build && tsc -p tools/ai-arena/tsconfig.build.json",
+    "ai:arena": "node tools/ai-arena/dist/cli.js",
+    "ai:baseline": "node tools/ai-arena/dist/cli.js baseline",
+    "ai:seeds": "node tools/ai-arena/dist/cli.js generate-seeds",
+    "ai:search": "node tools/ai-arena/dist/cli.js search"
   },
   "devDependencies": {
     "typescript": "5.9.3",

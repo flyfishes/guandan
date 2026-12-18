@@ -194,7 +194,7 @@ export const RULE_LIMITS = {
 
 export type MatchEvent =
   | { type: "EVT_START_MATCH"; firstLeaderSeat: number; seed?: number }
-  | { type: "EVT_START_NEXT_ROUND"; requesterSeat?: number }
+  | { type: "EVT_START_NEXT_ROUND"; requesterSeat?: number; seed?: number }
   | { type: "EVT_SUBMIT_TRIBUTE"; seatNo: number; cardId: number; turnSeq: number }
   | { type: "EVT_SUBMIT_RETURN_TRIBUTE"; seatNo: number; cardId: number; turnSeq: number }
   | { type: "EVT_PLAY_CARDS"; seatNo: number; cardIds: number[]; turnSeq: number }

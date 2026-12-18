@@ -1,0 +1,266 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-18T03:57:25.846Z",
+  "seedSet": {
+    "name": "holdout",
+    "file": "/home/ubuntu/orinNx/guandan/tools/ai-arena/seeds/holdout.json",
+    "totalAvailable": 1000,
+    "used": 1000
+  },
+  "workers": 32,
+  "pairings": [
+    {
+      "a": {
+        "label": "MASTER",
+        "difficulty": "MASTER"
+      },
+      "b": {
+        "label": "MEDIUM",
+        "difficulty": "MEDIUM"
+      },
+      "mode": "single-round",
+      "report": {
+        "jobName": "baseline:single-round:MASTER-vs-MEDIUM",
+        "mode": "single-round",
+        "aLabel": "MASTER",
+        "bLabel": "MEDIUM",
+        "duplicate": true,
+        "seedCount": 1000,
+        "gameCount": 2000,
+        "abortedGames": 0,
+        "winsA": 1458,
+        "winRateA": 0.729,
+        "winRate95Wilson": {
+          "lower": 0.7090950600739225,
+          "upper": 0.7480269322712636
+        },
+        "winRate95Bootstrap": {
+          "lower": 0.7115,
+          "upper": 0.747
+        },
+        "avgGainA": 1.4545,
+        "avgGainB": 0.5705,
+        "avgGainDelta": 0.884,
+        "gainDelta95Bootstrap": {
+          "lower": 0.807,
+          "upper": 0.961
+        },
+        "roundWinRateA": 0.729,
+        "avgRoundsPerGame": 1,
+        "avgStepsPerGame": 105.048,
+        "bootstrapSamples": 2000
+      }
+    },
+    {
+      "a": {
+        "label": "MASTER",
+        "difficulty": "MASTER"
+      },
+      "b": {
+        "label": "EASY",
+        "difficulty": "EASY"
+      },
+      "mode": "single-round",
+      "report": {
+        "jobName": "baseline:single-round:MASTER-vs-EASY",
+        "mode": "single-round",
+        "aLabel": "MASTER",
+        "bLabel": "EASY",
+        "duplicate": true,
+        "seedCount": 1000,
+        "gameCount": 2000,
+        "abortedGames": 0,
+        "winsA": 1575,
+        "winRateA": 0.7875,
+        "winRate95Wilson": {
+          "lower": 0.769029316309502,
+          "upper": 0.8048683815037775
+        },
+        "winRate95Bootstrap": {
+          "lower": 0.7705,
+          "upper": 0.8045
+        },
+        "avgGainA": 1.9695,
+        "avgGainB": 0.4335,
+        "avgGainDelta": 1.536,
+        "gainDelta95Bootstrap": {
+          "lower": 1.4535,
+          "upper": 1.618025
+        },
+        "roundWinRateA": 0.7875,
+        "avgRoundsPerGame": 1,
+        "avgStepsPerGame": 101.742,
+        "bootstrapSamples": 2000
+      }
+    },
+    {
+      "a": {
+        "label": "MEDIUM",
+        "difficulty": "MEDIUM"
+      },
+      "b": {
+        "label": "EASY",
+        "difficulty": "EASY"
+      },
+      "mode": "single-round",
+      "report": {
+        "jobName": "baseline:single-round:MEDIUM-vs-EASY",
+        "mode": "single-round",
+        "aLabel": "MEDIUM",
+        "bLabel": "EASY",
+        "duplicate": true,
+        "seedCount": 1000,
+        "gameCount": 2000,
+        "abortedGames": 0,
+        "winsA": 1429,
+        "winRateA": 0.7145,
+        "winRate95Wilson": {
+          "lower": 0.6943093321283185,
+          "upper": 0.733868254588024
+        },
+        "winRate95Bootstrap": {
+          "lower": 0.6945,
+          "upper": 0.734
+        },
+        "avgGainA": 1.786,
+        "avgGainB": 0.4885,
+        "avgGainDelta": 1.2975,
+        "gainDelta95Bootstrap": {
+          "lower": 1.2094875,
+          "upper": 1.3855
+        },
+        "roundWinRateA": 0.7145,
+        "avgRoundsPerGame": 1,
+        "avgStepsPerGame": 105.5515,
+        "bootstrapSamples": 2000
+      }
+    },
+    {
+      "a": {
+        "label": "MASTER",
+        "difficulty": "MASTER"
+      },
+      "b": {
+        "label": "MEDIUM",
+        "difficulty": "MEDIUM"
+      },
+      "mode": "full-match",
+      "report": {
+        "jobName": "baseline:full-match:MASTER-vs-MEDIUM",
+        "mode": "full-match",
+        "aLabel": "MASTER",
+        "bLabel": "MEDIUM",
+        "duplicate": true,
+        "seedCount": 1000,
+        "gameCount": 2000,
+        "abortedGames": 0,
+        "winsA": 1877,
+        "winRateA": 0.9385,
+        "winRate95Wilson": {
+          "lower": 0.9271069197684697,
+          "upper": 0.9482118297658714
+        },
+        "winRate95Bootstrap": {
+          "lower": 0.928,
+          "upper": 0.9485
+        },
+        "avgGainA": 16.067,
+        "avgGainB": 5.7715,
+        "avgGainDelta": 10.2955,
+        "gainDelta95Bootstrap": {
+          "lower": 10.06245,
+          "upper": 10.5275
+        },
+        "roundWinRateA": 0.7247127519306837,
+        "avgRoundsPerGame": 10.618,
+        "avgStepsPerGame": 1108.675,
+        "bootstrapSamples": 2000
+      }
+    },
+    {
+      "a": {
+        "label": "MASTER",
+        "difficulty": "MASTER"
+      },
+      "b": {
+        "label": "EASY",
+        "difficulty": "EASY"
+      },
+      "mode": "full-match",
+      "report": {
+        "jobName": "baseline:full-match:MASTER-vs-EASY",
+        "mode": "full-match",
+        "aLabel": "MASTER",
+        "bLabel": "EASY",
+        "duplicate": true,
+        "seedCount": 1000,
+        "gameCount": 2000,
+        "abortedGames": 0,
+        "winsA": 1980,
+        "winRateA": 0.99,
+        "winRate95Wilson": {
+          "lower": 0.9846040615409247,
+          "upper": 0.9935172321234472
+        },
+        "winRate95Bootstrap": {
+          "lower": 0.9855,
+          "upper": 0.994
+        },
+        "avgGainA": 15.8545,
+        "avgGainB": 2.844,
+        "avgGainDelta": 13.0105,
+        "gainDelta95Bootstrap": {
+          "lower": 12.8515,
+          "upper": 13.1715
+        },
+        "roundWinRateA": 0.8135724422655142,
+        "avgRoundsPerGame": 7.751,
+        "avgStepsPerGame": 792.48,
+        "bootstrapSamples": 2000
+      }
+    },
+    {
+      "a": {
+        "label": "MEDIUM",
+        "difficulty": "MEDIUM"
+      },
+      "b": {
+        "label": "EASY",
+        "difficulty": "EASY"
+      },
+      "mode": "full-match",
+      "report": {
+        "jobName": "baseline:full-match:MEDIUM-vs-EASY",
+        "mode": "full-match",
+        "aLabel": "MEDIUM",
+        "bLabel": "EASY",
+        "duplicate": true,
+        "seedCount": 1000,
+        "gameCount": 2000,
+        "abortedGames": 0,
+        "winsA": 1941,
+        "winRateA": 0.9705,
+        "winRate95Wilson": {
+          "lower": 0.9621349108960856,
+          "upper": 0.9770611476122554
+        },
+        "winRate95Bootstrap": {
+          "lower": 0.963,
+          "upper": 0.978
+        },
+        "avgGainA": 15.6415,
+        "avgGainB": 4.6625,
+        "avgGainDelta": 10.979,
+        "gainDelta95Bootstrap": {
+          "lower": 10.7674875,
+          "upper": 11.1755125
+        },
+        "roundWinRateA": 0.7006961849067113,
+        "avgRoundsPerGame": 8.9775,
+        "avgStepsPerGame": 959.7585,
+        "bootstrapSamples": 2000
+      }
+    }
+  ],
+  "durationSeconds": 414.13
+}
